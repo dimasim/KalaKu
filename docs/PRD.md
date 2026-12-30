@@ -122,8 +122,8 @@ Semua fitur finansial pribadi dikelompokkan dalam satu modul agar rapi dan mudah
 - [x] **Step 17 — Restore: Import JSON:** pilih file (`expo-document-picker`), validasi `schema_version`, konfirmasi timpa data, restore dalam 1 transaksi (rollback bila gagal).
 
 ### Fase 3 — Tahap 2: Karier & Harian
-- [ ] **Step 18 — Job Tracker: CRUD:** migrasi `jobs`, list kartu, form lengkap, ubah status cepat.
-- [ ] **Step 19 — Job Tracker: filter & search:** filter chip status + search nama perusahaan/posisi.
+- [x] **Step 18 — Job Tracker: CRUD:** migrasi `jobs`, list kartu, form lengkap, ubah status cepat.
+- [x] **Step 19 — Job Tracker: filter & search:** filter chip status + search nama perusahaan/posisi.
 - [ ] **Step 20 — Habit Tracker:** migrasi `habits` + `habit_logs`, CRUD habit, checklist hari ini, hitung streak, arsip habit.
 - [ ] **Step 21 — Maintenance: CRUD & status:** migrasi `maintenance_items` + `maintenance_logs`, form item, service hitung status **Aman / Segera / Waktunya Ganti Oli** (berdasarkan KM dan/atau hari).
 - [ ] **Step 22 — Maintenance: update KM & riwayat:** input cepat KM saat ini, catat servis (reset KM/tanggal terakhir), riwayat & biaya.

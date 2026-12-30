@@ -187,6 +187,31 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 8,
+    name: 'create_jobs',
+    tables: ['jobs'],
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS jobs (
+          id TEXT PRIMARY KEY,
+          company TEXT NOT NULL,
+          position TEXT NOT NULL,
+          platform_url TEXT NULL,
+          work_mode TEXT NOT NULL DEFAULT 'onsite',
+          location TEXT NULL,
+          status TEXT NOT NULL DEFAULT 'saved',
+          applied_date TEXT NULL,
+          hr_contact TEXT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs (status);
+        CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs (created_at);
+      `);
+    },
+  },
 ];
 
 /**
