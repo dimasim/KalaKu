@@ -92,10 +92,47 @@ Semua fitur finansial pribadi dikelompokkan dalam satu modul agar rapi dan mudah
 ---
 
 ## 6. Roadmap Implementasi
-1. Finalisasi `docs/PRD.md`, `docs/SPEC.md`, dan `.agents/rules/rules.md`.
-2. Setup project Expo + TypeScript + `expo-sqlite` + navigasi dasar.
-3. Bangun modul secara bertahap:
-   - **Tahap 1 (Keuangan Inti & Backup):** `Debt Tracker` → `Quick Expense` → `Subscriptions` → `Sinking Funds` → `Wishlist` → `Backup/Restore`.
-   - **Tahap 2 (Karier & Harian):** `Job Tracker` → `Habit Tracker` → `Servis & Perawatan (Oli Motor)` → `Quick Notes`.
-   - **Tahap 3 (Dashboard):** Rancang konsep final & bangun layar `Dashboard ("Hari Ini")`.
-4. Build `.apk` melalui **EAS Build** (cloud) saat fitur utama selesai.
+
+> Setiap step di bawah dirancang agar selesai dalam **1 prompt chat AI**. Kerjakan berurutan, tes di Expo Go, commit, lalu centang `[x]` sebelum lanjut.
+>
+> **Template prompt:** `Baca .agents/rules/rules.md, docs/PRD.md, dan docs/SPEC.md. Kerjakan Roadmap Step <N> saja: <judul>. Jangan sentuh fitur lain.`
+
+### Fase 0 — Persiapan
+- [ ] **Step 0 — Finalisasi dokumen:** `docs/PRD.md`, `docs/SPEC.md`, dan `.agents/rules/rules.md` final.
+
+### Fase 1 — Fondasi
+- [ ] **Step 1 — Init project:** Expo + TypeScript, install `expo-sqlite`, buat struktur folder `src/` sesuai SPEC §4. *Done:* app kosong jalan di Expo Go.
+- [ ] **Step 2 — Navigasi dasar:** Bottom tab 4 menu (Home, Keuangan, Jobs, Daily) + hub screen Keuangan & Daily berisi menu ke screen placeholder tiap modul. *Done:* semua layar bisa dibuka.
+- [ ] **Step 3 — Database core & utils:** `database.ts` (open `kalaku.db`, `PRAGMA foreign_keys = ON`), `migrations.ts` (runner berbasis `PRAGMA user_version`, tiap modul menambah migrasi sendiri), helper UUID, tanggal ISO, dan format Rupiah. *Done:* DB terinisialisasi saat app start tanpa error.
+- [ ] **Step 4 — Komponen UI reusable & tema:** `Card`, `Badge`, `FilterChip`, `EmptyState`, `ModalForm`, input nominal Rupiah, dan konstanta warna/spacing. *Done:* komponen bisa dipakai di screen placeholder.
+
+### Fase 2 — Tahap 1: Keuangan Inti & Backup
+- [ ] **Step 5 — Debt: data layer:** type, migrasi `debts` + `debt_payments` + index, repository CRUD, service hitung sisa & auto-status (`unpaid`/`partial`/`paid`).
+- [ ] **Step 6 — Debt: UI utama:** list utang/piutang, ringkasan total aktif di atas, form tambah/edit/hapus, filter tipe & status.
+- [ ] **Step 7 — Debt: cicilan:** layar detail + riwayat `debt_payments`, tambah/hapus cicilan, status ter-update otomatis.
+- [ ] **Step 8 — Quick Expense: data + input cepat:** migrasi `expenses`, repository, form input nominal + kategori (+ catatan opsional), list pengeluaran terbaru.
+- [ ] **Step 9 — Quick Expense: ringkasan:** total harian/bulanan per kategori + pemilih bulan.
+- [ ] **Step 10 — Subscriptions: CRUD:** migrasi `subscriptions`, list urut jatuh tempo terdekat, form, toggle aktif/nonaktif, aksi "Sudah Bayar" yang memajukan `next_due_date` sesuai siklus.
+- [ ] **Step 11 — Subscriptions: notifikasi (opsional):** `expo-notifications` lokal H-x sebelum jatuh tempo; jadwal ulang saat data berubah.
+- [ ] **Step 12 — Wishlist: CRUD:** migrasi `wishlists`, list + filter prioritas/status, form (harga, link, prioritas, catatan). *(Dikerjakan sebelum Sinking Funds karena `sinking_funds.wishlist_id` mereferensikan `wishlists`.)*
+- [ ] **Step 13 — Wishlist: Impulsive Cooler:** pilihan masa tunggu 24/48/72 jam, countdown di kartu, auto-transisi `waiting` → `ready`, tombol beli hanya aktif saat `ready`.
+- [ ] **Step 14 — Sinking Funds: CRUD:** migrasi `sinking_funds` + `sinking_fund_transactions`, list dengan progress bar, form target (opsional tautkan ke wishlist).
+- [ ] **Step 15 — Sinking Funds: transaksi:** detail + riwayat setor/tarik, `current_amount` ter-update dalam satu transaksi DB, validasi saldo tidak minus.
+- [ ] **Step 16 — Backup: Export JSON:** service generik yang membaca semua tabel dari daftar migrasi → 1 file JSON (dengan `schema_version` & `exported_at`), simpan/share via `expo-file-system` + `expo-sharing`.
+- [ ] **Step 17 — Restore: Import JSON:** pilih file (`expo-document-picker`), validasi `schema_version`, konfirmasi timpa data, restore dalam 1 transaksi (rollback bila gagal).
+
+### Fase 3 — Tahap 2: Karier & Harian
+- [ ] **Step 18 — Job Tracker: CRUD:** migrasi `jobs`, list kartu, form lengkap, ubah status cepat.
+- [ ] **Step 19 — Job Tracker: filter & search:** filter chip status + search nama perusahaan/posisi.
+- [ ] **Step 20 — Habit Tracker:** migrasi `habits` + `habit_logs`, CRUD habit, checklist hari ini, hitung streak, arsip habit.
+- [ ] **Step 21 — Maintenance: CRUD & status:** migrasi `maintenance_items` + `maintenance_logs`, form item, service hitung status **Aman / Segera / Waktunya Ganti Oli** (berdasarkan KM dan/atau hari).
+- [ ] **Step 22 — Maintenance: update KM & riwayat:** input cepat KM saat ini, catat servis (reset KM/tanggal terakhir), riwayat & biaya.
+- [ ] **Step 23 — Quick Notes:** migrasi `notes`, list (pinned di atas), editor autosave (debounce), pin/unpin, hapus.
+
+### Fase 4 — Tahap 3: Dashboard
+- [ ] **Step 24 — Konsep Dashboard:** rancang layout "Hari Ini" & query yang dibutuhkan, tulis hasilnya ke `docs/SPEC.md` (tanpa coding).
+- [ ] **Step 25 — Bangun Dashboard:** implementasi layar Home sesuai konsep Step 24 + akses Export/Import.
+
+### Fase 5 — Rilis
+- [ ] **Step 26 — QA & polish:** cek empty state, validasi form, konsistensi format Rupiah/tanggal, uji backup→restore dengan data semua modul.
+- [ ] **Step 27 — Build APK:** setup `eas.json` profil `preview` (APK), konfigurasi `app.json` (nama, ikon, package), jalankan **EAS Build**.
