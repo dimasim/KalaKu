@@ -190,13 +190,25 @@ export function SubscriptionsScreen() {
     void rescheduleSubscriptionNotifications(db);
   };
 
-  const handleMarkPaid = async (sub: Subscription) => {
-    const updated = await markSubscriptionPaid(db, sub.id);
-    await loadItems();
-    void rescheduleSubscriptionNotifications(db);
+  const handleMarkPaid = (sub: Subscription) => {
     Alert.alert(
-      'Sudah Bayar',
-      `Jatuh tempo ${sub.name} dimajukan ke ${updated.next_due_date}.`
+      'Konfirmasi Pembayaran',
+      `Tandai "${sub.name}" (${formatRupiah(sub.amount)}) sudah dibayar dan catat ke pengeluaran?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Sudah Bayar',
+          onPress: async () => {
+            const updated = await markSubscriptionPaid(db, sub.id);
+            await loadItems();
+            void rescheduleSubscriptionNotifications(db);
+            Alert.alert(
+              'Sudah Bayar',
+              `Jatuh tempo ${sub.name} dimajukan ke ${updated.next_due_date} dan dicatat ke pengeluaran.`
+            );
+          },
+        },
+      ]
     );
   };
 

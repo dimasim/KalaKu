@@ -5,7 +5,8 @@ import type {
   Subscription,
   UpdateSubscriptionInput,
 } from '../../types/subscription';
-import { generateId, nowISO } from '../../utils';
+import { generateId, nowISO, todayISODate } from '../../utils';
+import { createExpense } from './expense-repository';
 
 export interface SubscriptionFilter {
   isActive?: boolean;
@@ -156,7 +157,16 @@ export async function markSubscriptionPaid(
   }
 
   const nextDue = advanceDueDate(existing.next_due_date, existing.billing_cycle);
-  return updateSubscription(db, id, { next_due_date: nextDue });
+  const updated = await updateSubscription(db, id, { next_due_date: nextDue });
+
+  await createExpense(db, {
+    amount: existing.amount,
+    category: 'tagihan',
+    spent_at: todayISODate(),
+    note: existing.name,
+  });
+
+  return updated;
 }
 
 export async function deleteSubscription(
