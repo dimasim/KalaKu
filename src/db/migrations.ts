@@ -10,7 +10,43 @@ export interface Migration {
  * Daftar migrasi skema database secara berurutan.
  * Tiap modul menambahkan migrasi baru ke array ini dengan `version` unik yang meningkat.
  */
-export const migrations: Migration[] = [];
+export const migrations: Migration[] = [
+  {
+    version: 1,
+    name: 'create_debts_and_debt_payments',
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS debts (
+          id TEXT PRIMARY KEY,
+          party_name TEXT NOT NULL,
+          amount INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          transaction_date TEXT NOT NULL,
+          due_date TEXT NULL,
+          note TEXT NULL,
+          status TEXT NOT NULL DEFAULT 'unpaid',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_debts_status ON debts(status);
+        CREATE INDEX IF NOT EXISTS idx_debts_due_date ON debts(due_date);
+        CREATE INDEX IF NOT EXISTS idx_debts_type ON debts(type);
+
+        CREATE TABLE IF NOT EXISTS debt_payments (
+          id TEXT PRIMARY KEY,
+          debt_id TEXT NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+          amount INTEGER NOT NULL,
+          paid_at TEXT NOT NULL,
+          note TEXT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_debt_payments_debt_id ON debt_payments(debt_id);
+      `);
+    },
+  },
+];
 
 /**
  * Menjalankan migrasi yang belum diterapkan berdasarkan `PRAGMA user_version`.
