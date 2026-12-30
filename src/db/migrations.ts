@@ -112,6 +112,36 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 5,
+    name: 'create_sinking_funds_and_transactions',
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS sinking_funds (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          target_amount INTEGER NOT NULL,
+          current_amount INTEGER NOT NULL DEFAULT 0,
+          target_date TEXT NULL,
+          wishlist_id TEXT NULL REFERENCES wishlists(id) ON DELETE SET NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sinking_fund_transactions (
+          id TEXT PRIMARY KEY,
+          fund_id TEXT NOT NULL REFERENCES sinking_funds(id) ON DELETE CASCADE,
+          amount INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          transacted_at TEXT NOT NULL,
+          note TEXT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_sf_tx_fund_id ON sinking_fund_transactions(fund_id);
+      `);
+    },
+  },
 ];
 
 /**

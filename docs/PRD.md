@@ -116,8 +116,8 @@ Semua fitur finansial pribadi dikelompokkan dalam satu modul agar rapi dan mudah
 - [x] **Step 11 — Subscriptions: notifikasi (opsional):** `expo-notifications` lokal H-x sebelum jatuh tempo; jadwal ulang saat data berubah.
 - [x] **Step 12 — Wishlist: CRUD:** migrasi `wishlists`, list + filter prioritas/status, form (harga, link, prioritas, catatan). *(Dikerjakan sebelum Sinking Funds karena `sinking_funds.wishlist_id` mereferensikan `wishlists`.)*
 - [x] **Step 13 — Wishlist: Impulsive Cooler:** pilihan masa tunggu 24/48/72 jam, countdown di kartu, auto-transisi `waiting` → `ready`, tombol beli hanya aktif saat `ready`.
-- [ ] **Step 14 — Sinking Funds: CRUD:** migrasi `sinking_funds` + `sinking_fund_transactions`, list dengan progress bar, form target (opsional tautkan ke wishlist).
-- [ ] **Step 15 — Sinking Funds: transaksi:** detail + riwayat setor/tarik, `current_amount` ter-update dalam satu transaksi DB, validasi saldo tidak minus.
+- [x] **Step 14 — Sinking Funds: CRUD:** migrasi `sinking_funds` + `sinking_fund_transactions`, list dengan progress bar, form target (opsional tautkan ke wishlist).
+- [x] **Step 15 — Sinking Funds: transaksi:** detail + riwayat setor/tarik, `current_amount` ter-update dalam satu transaksi DB, validasi saldo tidak minus.
 - [ ] **Step 16 — Backup: Export JSON:** service generik yang membaca semua tabel dari daftar migrasi → 1 file JSON (dengan `schema_version` & `exported_at`), simpan/share via `expo-file-system` + `expo-sharing`.
 - [ ] **Step 17 — Restore: Import JSON:** pilih file (`expo-document-picker`), validasi `schema_version`, konfirmasi timpa data, restore dalam 1 transaksi (rollback bila gagal).
 
