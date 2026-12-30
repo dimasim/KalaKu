@@ -2,6 +2,9 @@ import type { ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Badge, Card } from '@/components';
+import { colors, spacing, typography } from '@/theme';
+
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
 export interface PlaceholderScreenProps {
@@ -19,16 +22,14 @@ export function PlaceholderScreen({
 }: PlaceholderScreenProps) {
   return (
     <View style={styles.container}>
-      <View style={styles.card}>
+      <Card style={styles.card}>
         <View style={styles.iconCircle}>
-          <Ionicons name={icon} size={32} color="#2563EB" />
+          <Ionicons name={icon} size={32} color={colors.primary} />
         </View>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.description}>{description}</Text>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{roadmapStep}</Text>
-        </View>
-      </View>
+        <Badge label={roadmapStep} variant="neutral" />
+      </Card>
     </View>
   );
 }
@@ -36,50 +37,31 @@ export function PlaceholderScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
-    padding: 20,
+    backgroundColor: colors.background,
+    padding: spacing.xl,
     justifyContent: 'center',
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 24,
+    padding: spacing.xxl,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   iconCircle: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: spacing.lg,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0F172A',
+    ...typography.title,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: spacing.sm,
   },
   description: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#475569',
+    ...typography.body,
     textAlign: 'center',
-    marginBottom: 16,
-  },
-  badge: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#334155',
+    marginBottom: spacing.lg,
   },
 });
