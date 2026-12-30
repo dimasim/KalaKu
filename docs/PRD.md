@@ -130,7 +130,7 @@ Semua fitur finansial pribadi dikelompokkan dalam satu modul agar rapi dan mudah
 - [x] **Step 23 — Quick Notes:** migrasi `notes`, list (pinned di atas), editor autosave (debounce), pin/unpin, hapus.
 
 ### Fase 4 — Tahap 3: Dashboard
-- [ ] **Step 24 — Konsep Dashboard:** rancang layout "Hari Ini" & query yang dibutuhkan, tulis hasilnya ke `docs/SPEC.md` (tanpa coding).
+- [x] **Step 24 — Konsep Dashboard:** rancang layout "Hari Ini" & query yang dibutuhkan, tulis hasilnya ke `docs/SPEC.md` (tanpa coding).
 - [ ] **Step 25 — Bangun Dashboard:** implementasi layar Home sesuai konsep Step 24 + akses Export/Import.
 
 ### Fase 5 — Rilis
