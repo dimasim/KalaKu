@@ -11,6 +11,7 @@ export interface Expense {
   id: string;
   amount: number;
   category: ExpenseCategory;
+  source: string | null;
   spent_at: string;
   note: string | null;
   created_at: string;
@@ -19,6 +20,7 @@ export interface Expense {
 export interface CreateExpenseInput {
   amount: number;
   category: ExpenseCategory;
+  source?: string | null;
   spent_at: string;
   note?: string | null;
 }

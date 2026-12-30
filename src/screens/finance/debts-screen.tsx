@@ -20,6 +20,7 @@ import {
   FilterChip,
   ModalForm,
   RupiahInput,
+  SourcePicker,
   type BadgeVariant,
 } from '@/components';
 import {
@@ -28,6 +29,7 @@ import {
   getPaymentsByDebtId,
   updateDebt,
 } from '@/db/repositories/debt-repository';
+import { getPaymentSources } from '@/db/repositories/source-repository';
 import {
   listDebtsWithSummary,
   recordDebtPayment,
@@ -78,6 +80,7 @@ export function DebtsScreen() {
   const db = useSQLiteContext();
 
   const [debts, setDebts] = useState<DebtWithSummary[]>([]);
+  const [sources, setSources] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -88,6 +91,7 @@ export function DebtsScreen() {
   const [formType, setFormType] = useState<DebtType>('debt');
   const [partyName, setPartyName] = useState('');
   const [amount, setAmount] = useState(0);
+  const [source, setSource] = useState<string | null>(null);
   const [transactionDate, setTransactionDate] = useState(todayISODate());
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
@@ -98,6 +102,7 @@ export function DebtsScreen() {
   const [selectedDebt, setSelectedDebt] = useState<DebtWithSummary | null>(null);
   const [payments, setPayments] = useState<DebtPayment[]>([]);
   const [paymentAmount, setPaymentAmount] = useState(0);
+  const [paymentSource, setPaymentSource] = useState<string | null>(null);
   const [paymentDate, setPaymentDate] = useState(todayISODate());
   const [paymentNote, setPaymentNote] = useState('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
@@ -105,8 +110,12 @@ export function DebtsScreen() {
 
   const loadDebts = useCallback(async () => {
     try {
-      const data = await listDebtsWithSummary(db);
+      const [data, sourceRows] = await Promise.all([
+        listDebtsWithSummary(db),
+        getPaymentSources(db),
+      ]);
       setDebts(data);
+      setSources(sourceRows);
     } catch (error) {
       console.error('Failed to load debts:', error);
     } finally {
@@ -118,9 +127,13 @@ export function DebtsScreen() {
     let cancelled = false;
     async function init() {
       try {
-        const data = await listDebtsWithSummary(db);
+        const [data, sourceRows] = await Promise.all([
+          listDebtsWithSummary(db),
+          getPaymentSources(db),
+        ]);
         if (!cancelled) {
           setDebts(data);
+          setSources(sourceRows);
         }
       } catch (error) {
         console.error('Failed to load debts:', error);
@@ -169,6 +182,7 @@ export function DebtsScreen() {
     setFormType('debt');
     setPartyName('');
     setAmount(0);
+    setSource(null);
     setTransactionDate(todayISODate());
     setDueDate('');
     setNote('');
@@ -181,6 +195,7 @@ export function DebtsScreen() {
     setFormType(item.type);
     setPartyName(item.party_name);
     setAmount(item.amount);
+    setSource(item.source);
     setTransactionDate(item.transaction_date);
     setDueDate(item.due_date ?? '');
     setNote(item.note ?? '');
@@ -211,6 +226,7 @@ export function DebtsScreen() {
           type: formType,
           party_name: trimmedName,
           amount,
+          source,
           transaction_date: trimmedTxDate,
           due_date: trimmedDueDate,
           note: trimmedNote,
@@ -221,6 +237,7 @@ export function DebtsScreen() {
           type: formType,
           party_name: trimmedName,
           amount,
+          source,
           transaction_date: trimmedTxDate,
           due_date: trimmedDueDate,
           note: trimmedNote,
@@ -261,6 +278,7 @@ export function DebtsScreen() {
   const openPaymentModal = async (item: DebtWithSummary) => {
     setSelectedDebt(item);
     setPaymentAmount(item.remaining_amount > 0 ? item.remaining_amount : 0);
+    setPaymentSource(item.source);
     setPaymentDate(todayISODate());
     setPaymentNote('');
     setPaymentError(null);
@@ -286,6 +304,7 @@ export function DebtsScreen() {
       const result = await recordDebtPayment(db, {
         debt_id: selectedDebt.id,
         amount: paymentAmount,
+        source: paymentSource,
         paid_at: paymentDate.trim() || todayISODate(),
         note: paymentNote.trim() || null,
       });
@@ -399,6 +418,9 @@ export function DebtsScreen() {
           <Text style={styles.metaText}>Tanggal: {item.transaction_date}</Text>
           {item.due_date ? (
             <Text style={styles.metaText}>Jatuh tempo: {item.due_date}</Text>
+          ) : null}
+          {item.source ? (
+            <Text style={styles.metaText}>Bank / E-Wallet: {item.source}</Text>
           ) : null}
         </View>
 
@@ -584,6 +606,16 @@ export function DebtsScreen() {
         </View>
 
         <View style={styles.formGroup}>
+          <SourcePicker
+            sources={sources}
+            value={source}
+            onChange={setSource}
+            onSourcesChange={setSources}
+            labelStyle={styles.label}
+          />
+        </View>
+
+        <View style={styles.formGroup}>
           <DatePickerInput
             label="Tanggal Transaksi"
             value={transactionDate}
@@ -672,6 +704,16 @@ export function DebtsScreen() {
                 </View>
 
                 <View style={styles.formGroup}>
+                  <SourcePicker
+                    sources={sources}
+                    value={paymentSource}
+                    onChange={setPaymentSource}
+                    onSourcesChange={setSources}
+                    labelStyle={styles.label}
+                  />
+                </View>
+
+                <View style={styles.formGroup}>
                   <DatePickerInput
                     label="Tanggal Bayar"
                     value={paymentDate}
@@ -711,7 +753,10 @@ export function DebtsScreen() {
                       <Text style={styles.paymentLogAmount}>
                         {formatRupiah(p.amount)}
                       </Text>
-                      <Text style={styles.paymentLogDate}>{p.paid_at}</Text>
+                      <Text style={styles.paymentLogDate}>
+                        {p.paid_at}
+                        {p.source ? ` · ${p.source}` : ''}
+                      </Text>
                       {p.note ? (
                         <Text style={styles.paymentLogNote}>{p.note}</Text>
                       ) : null}

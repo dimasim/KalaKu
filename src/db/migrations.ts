@@ -168,6 +168,18 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 7,
+    name: 'add_finance_sources',
+    up: async (db) => {
+      await db.execAsync(`
+        ALTER TABLE expenses ADD COLUMN source TEXT NULL;
+        ALTER TABLE debts ADD COLUMN source TEXT NULL;
+        ALTER TABLE debt_payments ADD COLUMN source TEXT NULL;
+        ALTER TABLE subscriptions ADD COLUMN source TEXT NULL;
+      `);
+    },
+  },
 ];
 
 /**

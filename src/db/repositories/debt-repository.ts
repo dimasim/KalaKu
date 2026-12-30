@@ -55,13 +55,14 @@ export async function createDebt(
 
   await db.runAsync(
     `INSERT INTO debts (
-      id, party_name, amount, type, transaction_date, due_date, note, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)`,
+      id, party_name, amount, type, source, transaction_date, due_date, note, status, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)`,
     [
       id,
       input.party_name,
       input.amount,
       input.type,
+      input.source ?? null,
       input.transaction_date,
       input.due_date ?? null,
       input.note ?? null,
@@ -93,6 +94,7 @@ export async function updateDebt(
       party_name = ?,
       amount = ?,
       type = ?,
+      source = ?,
       transaction_date = ?,
       due_date = ?,
       note = ?,
@@ -103,6 +105,7 @@ export async function updateDebt(
       input.party_name ?? existing.party_name,
       input.amount ?? existing.amount,
       input.type ?? existing.type,
+      input.source !== undefined ? input.source : existing.source,
       input.transaction_date ?? existing.transaction_date,
       input.due_date !== undefined ? input.due_date : existing.due_date,
       input.note !== undefined ? input.note : existing.note,
@@ -148,9 +151,17 @@ export async function createDebtPayment(
   const now = nowISO();
 
   await db.runAsync(
-    `INSERT INTO debt_payments (id, debt_id, amount, paid_at, note, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [id, input.debt_id, input.amount, input.paid_at, input.note ?? null, now]
+    `INSERT INTO debt_payments (id, debt_id, amount, source, paid_at, note, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.debt_id,
+      input.amount,
+      input.source ?? null,
+      input.paid_at,
+      input.note ?? null,
+      now,
+    ]
   );
 
   const created = await db.getFirstAsync<DebtPayment>(

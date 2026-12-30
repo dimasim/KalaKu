@@ -7,6 +7,7 @@ export interface Subscription {
   billing_cycle: BillingCycle;
   next_due_date: string;
   category: string | null;
+  source: string | null;
   is_active: number;
   reminder_days: number;
   note: string | null;
@@ -20,6 +21,7 @@ export interface CreateSubscriptionInput {
   billing_cycle: BillingCycle;
   next_due_date: string;
   category?: string | null;
+  source?: string | null;
   reminder_days?: number;
   note?: string | null;
 }
@@ -30,6 +32,7 @@ export interface UpdateSubscriptionInput {
   billing_cycle?: BillingCycle;
   next_due_date?: string;
   category?: string | null;
+  source?: string | null;
   is_active?: number;
   reminder_days?: number;
   note?: string | null;

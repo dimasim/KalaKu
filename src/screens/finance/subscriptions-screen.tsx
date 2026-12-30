@@ -22,7 +22,9 @@ import {
   EmptyState,
   FilterChip,
   RupiahInput,
+  SourcePicker,
 } from '@/components';
+import { getPaymentSources } from '@/db/repositories/source-repository';
 import {
   createSubscription,
   deleteSubscription,
@@ -78,6 +80,7 @@ export function SubscriptionsScreen() {
   const db = useSQLiteContext();
 
   const [items, setItems] = useState<Subscription[]>([]);
+  const [sources, setSources] = useState<string[]>([]);
   const [filter, setFilter] = useState<StatusFilter>('all');
 
   // Form modal state
@@ -86,6 +89,7 @@ export function SubscriptionsScreen() {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState(0);
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
+  const [source, setSource] = useState<string | null>(null);
   const [nextDueDate, setNextDueDate] = useState(todayISODate());
   const [note, setNote] = useState('');
   const [nameError, setNameError] = useState<string | undefined>();
@@ -95,17 +99,25 @@ export function SubscriptionsScreen() {
   const loadItems = useCallback(async () => {
     const isActive =
       filter === 'all' ? undefined : filter === 'active';
-    const rows = await getSubscriptions(db, { isActive });
+    const [rows, sourceRows] = await Promise.all([
+      getSubscriptions(db, { isActive }),
+      getPaymentSources(db),
+    ]);
     setItems(rows);
+    setSources(sourceRows);
   }, [db, filter]);
 
   useEffect(() => {
     let cancelled = false;
     const isActive =
       filter === 'all' ? undefined : filter === 'active';
-    void getSubscriptions(db, { isActive }).then((rows) => {
+    void Promise.all([
+      getSubscriptions(db, { isActive }),
+      getPaymentSources(db),
+    ]).then(([rows, sourceRows]) => {
       if (!cancelled) {
         setItems(rows);
+        setSources(sourceRows);
       }
     });
     return () => {
@@ -118,6 +130,7 @@ export function SubscriptionsScreen() {
     setName('');
     setAmount(0);
     setCycle('monthly');
+    setSource(null);
     setNextDueDate(todayISODate());
     setNote('');
     setNameError(undefined);
@@ -130,6 +143,7 @@ export function SubscriptionsScreen() {
     setName(sub.name);
     setAmount(sub.amount);
     setCycle(sub.billing_cycle);
+    setSource(sub.source);
     setNextDueDate(sub.next_due_date);
     setNote(sub.note ?? '');
     setNameError(undefined);
@@ -162,6 +176,7 @@ export function SubscriptionsScreen() {
           name: name.trim(),
           amount,
           billing_cycle: cycle,
+          source,
           next_due_date: nextDueDate,
           note: note.trim() || null,
         });
@@ -170,6 +185,7 @@ export function SubscriptionsScreen() {
           name: name.trim(),
           amount,
           billing_cycle: cycle,
+          source,
           next_due_date: nextDueDate,
           note: note.trim() || null,
         });
@@ -251,6 +267,9 @@ export function SubscriptionsScreen() {
               <Text style={[styles.dueText, { color: due.color }]}>
                 {due.text}
               </Text>
+              {item.source ? (
+                <Text style={styles.sourceText}>· {item.source}</Text>
+              ) : null}
             </View>
           </View>
 
@@ -468,6 +487,14 @@ export function SubscriptionsScreen() {
                 }}
               />
 
+              <SourcePicker
+                sources={sources}
+                value={source}
+                onChange={setSource}
+                onSourcesChange={setSources}
+                labelStyle={styles.fieldLabel}
+              />
+
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Catatan (opsional)</Text>
                 <TextInput
@@ -584,6 +611,11 @@ const styles = StyleSheet.create({
   dueText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  sourceText: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '500',
   },
   amountRow: {
     flexDirection: 'row',

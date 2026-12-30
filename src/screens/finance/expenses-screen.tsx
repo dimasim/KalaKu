@@ -20,6 +20,7 @@ import {
   EmptyState,
   FilterChip,
   RupiahInput,
+  SourcePicker,
 } from '@/components';
 import {
   createExpense,
@@ -28,6 +29,7 @@ import {
   getRecentExpenses,
   type ExpenseMonthlySummary,
 } from '@/db/repositories/expense-repository';
+import { getPaymentSources } from '@/db/repositories/source-repository';
 import { colors, radius, spacing } from '@/theme';
 import {
   EXPENSE_CATEGORIES,
@@ -87,22 +89,26 @@ export function ExpensesScreen() {
   // Quick-entry form state
   const [amount, setAmount] = useState(0);
   const [category, setCategory] = useState<ExpenseCategory>('makan');
+  const [source, setSource] = useState<string | null>(null);
+  const [sources, setSources] = useState<string[]>([]);
   const [spentAt, setSpentAt] = useState(todayISODate());
   const [note, setNote] = useState('');
   const [amountError, setAmountError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
 
   const loadExpenses = useCallback(async () => {
-    const [rows, monthSummary] = await Promise.all([
+    const [rows, monthSummary, sourceRows] = await Promise.all([
       getRecentExpenses(db, {
         category: filterCategory === 'all' ? undefined : filterCategory,
         month: selectedMonth,
         limit: 50,
       }),
       getExpenseSummaryByMonth(db, selectedMonth, todayISODate()),
+      getPaymentSources(db),
     ]);
     setExpenses(rows);
     setSummary(monthSummary);
+    setSources(sourceRows);
   }, [db, filterCategory, selectedMonth]);
 
   useEffect(() => {
@@ -114,10 +120,12 @@ export function ExpensesScreen() {
         limit: 50,
       }),
       getExpenseSummaryByMonth(db, selectedMonth, todayISODate()),
-    ]).then(([rows, monthSummary]) => {
+      getPaymentSources(db),
+    ]).then(([rows, monthSummary, sourceRows]) => {
       if (!cancelled) {
         setExpenses(rows);
         setSummary(monthSummary);
+        setSources(sourceRows);
       }
     });
     return () => {
@@ -137,10 +145,12 @@ export function ExpensesScreen() {
       await createExpense(db, {
         amount,
         category,
+        source,
         spent_at: spentAt,
         note: note.trim() || null,
       });
       setAmount(0);
+      setSource(null);
       setNote('');
       setSpentAt(todayISODate());
       await loadExpenses();
@@ -194,6 +204,9 @@ export function ExpensesScreen() {
             </View>
             <View style={styles.itemBottomRow}>
               <Text style={styles.itemDate}>{item.spent_at}</Text>
+              {item.source ? (
+                <Text style={styles.itemDate}>• {item.source}</Text>
+              ) : null}
               {item.note ? (
                 <Text style={styles.itemNote} numberOfLines={1}>
                   • {item.note}
@@ -277,6 +290,14 @@ export function ExpensesScreen() {
                   );
                 })}
               </ScrollView>
+
+              <SourcePicker
+                sources={sources}
+                value={source}
+                onChange={setSource}
+                onSourcesChange={setSources}
+                labelStyle={styles.fieldLabel}
+              />
 
               <View style={styles.rowInputs}>
                 <View style={styles.dateCol}>

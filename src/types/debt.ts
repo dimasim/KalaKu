@@ -7,6 +7,7 @@ export interface Debt {
   party_name: string;
   amount: number;
   type: DebtType;
+  source: string | null;
   transaction_date: string;
   due_date: string | null;
   note: string | null;
@@ -19,6 +20,7 @@ export interface DebtPayment {
   id: string;
   debt_id: string;
   amount: number;
+  source: string | null;
   paid_at: string;
   note: string | null;
   created_at: string;
@@ -28,6 +30,7 @@ export interface CreateDebtInput {
   party_name: string;
   amount: number;
   type: DebtType;
+  source?: string | null;
   transaction_date: string;
   due_date?: string | null;
   note?: string | null;
@@ -37,6 +40,7 @@ export interface UpdateDebtInput {
   party_name?: string;
   amount?: number;
   type?: DebtType;
+  source?: string | null;
   transaction_date?: string;
   due_date?: string | null;
   note?: string | null;
@@ -46,6 +50,7 @@ export interface UpdateDebtInput {
 export interface CreateDebtPaymentInput {
   debt_id: string;
   amount: number;
+  source?: string | null;
   paid_at: string;
   note?: string | null;
 }

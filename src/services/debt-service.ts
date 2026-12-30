@@ -108,6 +108,7 @@ export async function recordDebtPayment(
     await createExpense(db, {
       amount: input.amount,
       category: 'tagihan',
+      source: input.source ?? debt.source ?? null,
       spent_at: input.paid_at,
       note,
     });

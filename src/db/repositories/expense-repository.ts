@@ -66,9 +66,17 @@ export async function createExpense(
 
   await db.runAsync(
     `INSERT INTO expenses (
-      id, amount, category, spent_at, note, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?)`,
-    [id, input.amount, input.category, input.spent_at, input.note ?? null, now]
+      id, amount, category, source, spent_at, note, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.amount,
+      input.category,
+      input.source ?? null,
+      input.spent_at,
+      input.note ?? null,
+      now,
+    ]
   );
 
   const created = await getExpenseById(db, id);

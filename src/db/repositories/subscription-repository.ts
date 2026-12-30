@@ -72,8 +72,8 @@ export async function createSubscription(
   await db.runAsync(
     `INSERT INTO subscriptions (
       id, name, amount, billing_cycle, next_due_date,
-      category, is_active, reminder_days, note, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      category, source, is_active, reminder_days, note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
     [
       id,
       input.name,
@@ -81,6 +81,7 @@ export async function createSubscription(
       input.billing_cycle,
       input.next_due_date,
       input.category ?? null,
+      input.source ?? null,
       input.reminder_days ?? 3,
       input.note ?? null,
       now,
@@ -113,6 +114,7 @@ export async function updateSubscription(
       billing_cycle = ?,
       next_due_date = ?,
       category = ?,
+      source = ?,
       is_active = ?,
       reminder_days = ?,
       note = ?,
@@ -124,6 +126,7 @@ export async function updateSubscription(
       input.billing_cycle ?? existing.billing_cycle,
       input.next_due_date ?? existing.next_due_date,
       input.category !== undefined ? input.category : existing.category,
+      input.source !== undefined ? input.source : existing.source,
       input.is_active !== undefined ? input.is_active : existing.is_active,
       input.reminder_days ?? existing.reminder_days,
       input.note !== undefined ? input.note : existing.note,
@@ -162,6 +165,7 @@ export async function markSubscriptionPaid(
   await createExpense(db, {
     amount: existing.amount,
     category: 'tagihan',
+    source: existing.source,
     spent_at: todayISODate(),
     note: existing.name,
   });
