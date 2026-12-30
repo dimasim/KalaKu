@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Link, type Href } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, radius, spacing } from '@/theme/tokens';
 
@@ -42,31 +42,30 @@ export function HubMenuList({
       )}
 
       {/* Focal Point: Featured Primary Action */}
-      <Link href={featured.href} asChild>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={featured.title}
-          style={({ pressed }) => [
-            styles.featuredCard,
-            pressed && styles.featuredCardPressed,
-          ]}
-        >
-          <View style={styles.featuredTop}>
-            <View style={styles.featuredIconBox}>
-              <Ionicons name={featured.icon} size={24} color={colors.white} />
-            </View>
-            <View style={styles.featuredBadge}>
-              <Text style={styles.featuredBadgeText}>{featuredLabel}</Text>
-            </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={featured.title}
+        onPress={() => router.push(featured.href)}
+        style={({ pressed }) => [
+          styles.featuredCard,
+          pressed && styles.featuredCardPressed,
+        ]}
+      >
+        <View style={styles.featuredTop}>
+          <View style={styles.featuredIconBox}>
+            <Ionicons name={featured.icon} size={24} color={colors.white} />
           </View>
-          <Text style={styles.featuredTitle}>{featured.title}</Text>
-          <Text style={styles.featuredSubtitle}>{featured.subtitle}</Text>
-          <View style={styles.featuredFooter}>
-            <Text style={styles.featuredActionText}>Buka sekarang</Text>
-            <Ionicons name="arrow-forward" size={16} color={colors.white} />
+          <View style={styles.featuredBadge}>
+            <Text style={styles.featuredBadgeText}>{featuredLabel}</Text>
           </View>
-        </Pressable>
-      </Link>
+        </View>
+        <Text style={styles.featuredTitle}>{featured.title}</Text>
+        <Text style={styles.featuredSubtitle}>{featured.subtitle}</Text>
+        <View style={styles.featuredFooter}>
+          <Text style={styles.featuredActionText}>Buka sekarang</Text>
+          <Ionicons name="arrow-forward" size={16} color={colors.white} />
+        </View>
+      </Pressable>
 
       {/* Secondary Modules: Clean Grouped List */}
       <Text style={styles.sectionLabel}>Menu Lainnya</Text>
@@ -74,38 +73,38 @@ export function HubMenuList({
         {items.map((item, index) => {
           const isLast = index === items.length - 1;
           return (
-            <Link key={String(item.href)} href={item.href} asChild>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={item.title}
-                style={({ pressed }) => [
-                  styles.listRow,
-                  !isLast && styles.listRowBorder,
-                  pressed && styles.listRowPressed,
-                ]}
-              >
-                <View style={styles.rowIconBox}>
-                  <Ionicons
-                    name={item.icon}
-                    size={20}
-                    color={colors.primary}
-                  />
-                </View>
-                <View style={styles.rowTextContainer}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.rowSubtitle} numberOfLines={2}>
-                    {item.subtitle}
-                  </Text>
-                </View>
+            <Pressable
+              key={String(item.href)}
+              accessibilityRole="button"
+              accessibilityLabel={item.title}
+              onPress={() => router.push(item.href)}
+              style={({ pressed }) => [
+                styles.listRow,
+                !isLast && styles.listRowBorder,
+                pressed && styles.listRowPressed,
+              ]}
+            >
+              <View style={styles.rowIconBox}>
                 <Ionicons
-                  name="chevron-forward"
-                  size={18}
-                  color={colors.textMuted}
+                  name={item.icon}
+                  size={20}
+                  color={colors.primary}
                 />
-              </Pressable>
-            </Link>
+              </View>
+              <View style={styles.rowTextContainer}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
+                <Text style={styles.rowSubtitle} numberOfLines={2}>
+                  {item.subtitle}
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={colors.textMuted}
+              />
+            </Pressable>
           );
         })}
       </View>
