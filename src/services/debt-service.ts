@@ -8,6 +8,7 @@ import {
   updateDebt,
   type DebtFilter,
 } from '../db/repositories/debt-repository';
+import { createExpense } from '../db/repositories/expense-repository';
 import type {
   CreateDebtPaymentInput,
   DebtPayment,
@@ -99,6 +100,19 @@ export async function recordDebtPayment(
 ): Promise<{ payment: DebtPayment; debt: DebtWithSummary | null }> {
   const payment = await createDebtPayment(db, input);
   const debt = await syncDebtStatus(db, input.debt_id);
+
+  if (debt && debt.type === 'debt') {
+    const note = input.note
+      ? `Cicilan utang (${debt.party_name}): ${input.note}`
+      : `Cicilan utang: ${debt.party_name}`;
+    await createExpense(db, {
+      amount: input.amount,
+      category: 'tagihan',
+      spent_at: input.paid_at,
+      note,
+    });
+  }
+
   return { payment, debt };
 }
 
