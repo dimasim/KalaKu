@@ -65,6 +65,30 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'create_subscriptions',
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS subscriptions (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          amount INTEGER NOT NULL,
+          billing_cycle TEXT NOT NULL,
+          next_due_date TEXT NOT NULL,
+          category TEXT NULL,
+          is_active INTEGER NOT NULL DEFAULT 1,
+          reminder_days INTEGER NOT NULL DEFAULT 3,
+          note TEXT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_due_date ON subscriptions(next_due_date);
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_active ON subscriptions(is_active);
+      `);
+    },
+  },
 ];
 
 /**
