@@ -142,6 +142,32 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 6,
+    name: 'add_sinking_fund_sources',
+    up: async (db) => {
+      await db.execAsync(`
+        ALTER TABLE sinking_fund_transactions ADD COLUMN source TEXT NULL;
+
+        CREATE TABLE IF NOT EXISTS sinking_fund_sources (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL
+        );
+
+        INSERT OR IGNORE INTO sinking_fund_sources (id, name, created_at) VALUES
+          ('src-cash', 'Cash', datetime('now')),
+          ('src-bca', 'BCA', datetime('now')),
+          ('src-mandiri', 'Mandiri', datetime('now')),
+          ('src-bri', 'BRI', datetime('now')),
+          ('src-bni', 'BNI', datetime('now')),
+          ('src-gopay', 'GoPay', datetime('now')),
+          ('src-ovo', 'OVO', datetime('now')),
+          ('src-dana', 'DANA', datetime('now')),
+          ('src-shopeepay', 'ShopeePay', datetime('now'));
+      `);
+    },
+  },
 ];
 
 /**

@@ -153,13 +153,14 @@ export async function addSinkingFundTransaction(
 
     await db.runAsync(
       `INSERT INTO sinking_fund_transactions (
-        id, fund_id, amount, type, transacted_at, note, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        id, fund_id, amount, type, source, transacted_at, note, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.fund_id,
         input.amount,
         input.type,
+        input.source ?? null,
         input.transacted_at,
         input.note ?? null,
         now,
@@ -227,4 +228,39 @@ export async function deleteSinkingFundTransaction(
       [newAmount, now, tx.fund_id]
     );
   });
+}
+
+export async function getSinkingFundSources(
+  db: SQLiteDatabase
+): Promise<string[]> {
+  const rows = await db.getAllAsync<{ name: string }>(
+    'SELECT name FROM sinking_fund_sources ORDER BY name COLLATE NOCASE ASC'
+  );
+  return rows.map((r) => r.name);
+}
+
+export async function createSinkingFundSource(
+  db: SQLiteDatabase,
+  name: string
+): Promise<string> {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error('Nama bank / e-wallet tidak boleh kosong.');
+  }
+
+  const existing = await db.getFirstAsync<{ name: string }>(
+    'SELECT name FROM sinking_fund_sources WHERE LOWER(name) = LOWER(?)',
+    [trimmed]
+  );
+  if (existing) {
+    return existing.name;
+  }
+
+  const id = generateId();
+  const now = nowISO();
+  await db.runAsync(
+    'INSERT INTO sinking_fund_sources (id, name, created_at) VALUES (?, ?, ?)',
+    [id, trimmed, now]
+  );
+  return trimmed;
 }

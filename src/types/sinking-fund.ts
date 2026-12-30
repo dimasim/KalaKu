@@ -34,6 +34,7 @@ export interface SinkingFundTransaction {
   fund_id: string;
   amount: number;
   type: SinkingFundTransactionType;
+  source: string | null;
   transacted_at: string;
   note: string | null;
   created_at: string;
@@ -43,6 +44,7 @@ export interface CreateSinkingFundTransactionInput {
   fund_id: string;
   amount: number;
   type: SinkingFundTransactionType;
+  source?: string | null;
   transacted_at: string;
   note?: string | null;
 }

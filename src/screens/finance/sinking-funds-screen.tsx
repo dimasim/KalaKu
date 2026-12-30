@@ -24,8 +24,10 @@ import {
 import {
   addSinkingFundTransaction,
   createSinkingFund,
+  createSinkingFundSource,
   deleteSinkingFund,
   deleteSinkingFundTransaction,
+  getSinkingFundSources,
   getSinkingFundTransactions,
   getSinkingFunds,
   updateSinkingFund,
@@ -54,6 +56,7 @@ export function SinkingFundsScreen() {
 
   const [funds, setFunds] = useState<SinkingFundWithWishlist[]>([]);
   const [wishlists, setWishlists] = useState<Wishlist[]>([]);
+  const [sources, setSources] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FundFilter>('all');
 
@@ -71,18 +74,23 @@ export function SinkingFundsScreen() {
   const [transactions, setTransactions] = useState<SinkingFundTransaction[]>([]);
   const [txType, setTxType] = useState<SinkingFundTransactionType>('deposit');
   const [txAmount, setTxAmount] = useState(0);
+  const [txSource, setTxSource] = useState<string | null>(null);
+  const [addingSource, setAddingSource] = useState(false);
+  const [newSourceName, setNewSourceName] = useState('');
   const [txDate, setTxDate] = useState(todayISODate());
   const [txNote, setTxNote] = useState('');
   const [savingTx, setSavingTx] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
-      const [fundRows, wishlistRows] = await Promise.all([
+      const [fundRows, wishlistRows, sourceRows] = await Promise.all([
         getSinkingFunds(db),
         getWishlists(db),
+        getSinkingFundSources(db),
       ]);
       setFunds(fundRows);
       setWishlists(wishlistRows.filter((w) => w.status !== 'cancelled'));
+      setSources(sourceRows);
       setDetailFund((prev) =>
         prev ? fundRows.find((f) => f.id === prev.id) ?? null : null
       );
@@ -98,13 +106,15 @@ export function SinkingFundsScreen() {
     let active = true;
     void (async () => {
       try {
-        const [fundRows, wishlistRows] = await Promise.all([
+        const [fundRows, wishlistRows, sourceRows] = await Promise.all([
           getSinkingFunds(db),
           getWishlists(db),
+          getSinkingFundSources(db),
         ]);
         if (!active) return;
         setFunds(fundRows);
         setWishlists(wishlistRows.filter((w) => w.status !== 'cancelled'));
+        setSources(sourceRows);
       } catch (error) {
         console.error('Gagal memuat sinking funds:', error);
         if (active) {
@@ -239,9 +249,32 @@ export function SinkingFundsScreen() {
     setDetailFund(fund);
     setTxType(initialType);
     setTxAmount(0);
+    setTxSource(null);
+    setAddingSource(false);
+    setNewSourceName('');
     setTxDate(todayISODate());
     setTxNote('');
     await loadTransactions(fund.id);
+  };
+
+  const handleAddSource = async () => {
+    const trimmed = newSourceName.trim();
+    if (!trimmed) {
+      Alert.alert('Validasi', 'Nama bank / e-wallet wajib diisi.');
+      return;
+    }
+    try {
+      const createdName = await createSinkingFundSource(db, trimmed);
+      const updatedSources = await getSinkingFundSources(db);
+      setSources(updatedSources);
+      setTxSource(createdName);
+      setNewSourceName('');
+      setAddingSource(false);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Gagal menambah bank / e-wallet.';
+      Alert.alert('Error', message);
+    }
   };
 
   const handleAddTransaction = async () => {
@@ -257,6 +290,7 @@ export function SinkingFundsScreen() {
         fund_id: detailFund.id,
         amount: txAmount,
         type: txType,
+        source: txSource,
         transacted_at: txDate.trim() || todayISODate(),
         note: txNote.trim() ? txNote.trim() : null,
       });
@@ -562,6 +596,53 @@ export function SinkingFundsScreen() {
             <Text style={styles.fieldLabel}>Nominal</Text>
             <RupiahInput value={txAmount} onChangeValue={setTxAmount} />
 
+            <Text style={styles.fieldLabel}>Bank / E-Wallet (Opsional)</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.wishlistPickerRow}
+            >
+              <FilterChip
+                label="Tidak Ada"
+                selected={txSource === null && !addingSource}
+                onPress={() => {
+                  setTxSource(null);
+                  setAddingSource(false);
+                }}
+              />
+              {sources.map((src) => (
+                <FilterChip
+                  key={src}
+                  label={src}
+                  selected={txSource === src}
+                  onPress={() => {
+                    setTxSource(src);
+                    setAddingSource(false);
+                  }}
+                />
+              ))}
+              <FilterChip
+                label="+ Tambah"
+                selected={addingSource}
+                onPress={() => setAddingSource((prev) => !prev)}
+              />
+            </ScrollView>
+
+            {addingSource ? (
+              <View style={styles.addSourceRow}>
+                <TextInput
+                  style={[styles.input, styles.addSourceInput]}
+                  placeholder="Nama bank / e-wallet (mis. SeaBank)"
+                  placeholderTextColor={colors.textMuted}
+                  value={newSourceName}
+                  onChangeText={setNewSourceName}
+                />
+                <Pressable style={styles.addSourceBtn} onPress={() => void handleAddSource()}>
+                  <Text style={styles.addSourceBtnText}>Simpan</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             <Text style={styles.fieldLabel}>Tanggal</Text>
             <DatePickerInput value={txDate} onChange={setTxDate} />
 
@@ -595,6 +676,7 @@ export function SinkingFundsScreen() {
                       </Text>
                       <Text style={styles.txMeta}>
                         {tx.transacted_at}
+                        {tx.source ? ` · ${tx.source}` : ''}
                         {tx.note ? ` · ${tx.note}` : ''}
                       </Text>
                     </View>
@@ -847,5 +929,25 @@ const styles = StyleSheet.create({
   txMeta: {
     ...typography.caption,
     marginTop: 2,
+  },
+  addSourceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  addSourceInput: {
+    flex: 1,
+  },
+  addSourceBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.sm,
+  },
+  addSourceBtnText: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: '600',
   },
 });
