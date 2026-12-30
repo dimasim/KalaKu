@@ -212,6 +212,33 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 9,
+    name: 'create_habits_and_logs',
+    tables: ['habits', 'habit_logs'],
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS habits (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          frequency TEXT NOT NULL DEFAULT 'daily',
+          is_archived INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS habit_logs (
+          id TEXT PRIMARY KEY,
+          habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+          completed_date TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_habits_archived ON habits (is_archived);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_habit_logs_unique ON habit_logs (habit_id, completed_date);
+      `);
+    },
+  },
 ];
 
 /**
