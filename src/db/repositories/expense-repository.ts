@@ -4,7 +4,21 @@ import { generateId, nowISO } from '../../utils';
 
 export interface ExpenseFilter {
   category?: ExpenseCategory;
+  month?: string; // YYYY-MM
   limit?: number;
+}
+
+export interface CategorySummary {
+  category: ExpenseCategory;
+  total: number;
+  count: number;
+}
+
+export interface ExpenseMonthlySummary {
+  month: string;
+  totalMonth: number;
+  totalToday: number;
+  byCategory: CategorySummary[];
 }
 
 export async function getRecentExpenses(
@@ -17,6 +31,11 @@ export async function getRecentExpenses(
   if (filter?.category) {
     conditions.push('category = ?');
     params.push(filter.category);
+  }
+
+  if (filter?.month) {
+    conditions.push('spent_at LIKE ?');
+    params.push(`${filter.month}-%`);
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -61,4 +80,38 @@ export async function createExpense(
 
 export async function deleteExpense(db: SQLiteDatabase, id: string): Promise<void> {
   await db.runAsync('DELETE FROM expenses WHERE id = ?', [id]);
+}
+
+export async function getExpenseSummaryByMonth(
+  db: SQLiteDatabase,
+  month: string,
+  todayDate: string
+): Promise<ExpenseMonthlySummary> {
+  const monthPattern = `${month}-%`;
+
+  const monthRow = await db.getFirstAsync<{ total: number | null }>(
+    'SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE spent_at LIKE ?',
+    [monthPattern]
+  );
+
+  const todayRow = await db.getFirstAsync<{ total: number | null }>(
+    'SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE spent_at = ?',
+    [todayDate]
+  );
+
+  const byCategory = await db.getAllAsync<CategorySummary>(
+    `SELECT category, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
+     FROM expenses
+     WHERE spent_at LIKE ?
+     GROUP BY category
+     ORDER BY total DESC`,
+    [monthPattern]
+  );
+
+  return {
+    month,
+    totalMonth: monthRow?.total ?? 0,
+    totalToday: todayRow?.total ?? 0,
+    byCategory,
+  };
 }

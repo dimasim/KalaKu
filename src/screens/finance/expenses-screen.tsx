@@ -24,7 +24,9 @@ import {
 import {
   createExpense,
   deleteExpense,
+  getExpenseSummaryByMonth,
   getRecentExpenses,
+  type ExpenseMonthlySummary,
 } from '@/db/repositories/expense-repository';
 import { colors, radius, spacing } from '@/theme';
 import {
@@ -38,10 +40,48 @@ const CATEGORY_MAP = Object.fromEntries(
   EXPENSE_CATEGORIES.map((c) => [c.value, c])
 ) as Record<ExpenseCategory, (typeof EXPENSE_CATEGORIES)[number]>;
 
+const MONTH_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+function formatMonthLabel(yearMonth: string): string {
+  const [yearStr, monthStr] = yearMonth.split('-');
+  const monthIdx = Number(monthStr) - 1;
+  const monthName = MONTH_NAMES[monthIdx] ?? monthStr;
+  return `${monthName} ${yearStr}`;
+}
+
+function shiftMonth(yearMonth: string, delta: number): string {
+  const [yearStr, monthStr] = yearMonth.split('-');
+  const date = new Date(Number(yearStr), Number(monthStr) - 1 + delta, 1);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
 export function ExpensesScreen() {
   const db = useSQLiteContext();
 
+  const currentMonth = todayISODate().slice(0, 7);
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [summary, setSummary] = useState<ExpenseMonthlySummary>({
+    month: currentMonth,
+    totalMonth: 0,
+    totalToday: 0,
+    byCategory: [],
+  });
   const [filterCategory, setFilterCategory] = useState<ExpenseCategory | 'all'>('all');
 
   // Quick-entry form state
@@ -53,27 +93,37 @@ export function ExpensesScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const loadExpenses = useCallback(async () => {
-    const rows = await getRecentExpenses(db, {
-      category: filterCategory === 'all' ? undefined : filterCategory,
-      limit: 50,
-    });
+    const [rows, monthSummary] = await Promise.all([
+      getRecentExpenses(db, {
+        category: filterCategory === 'all' ? undefined : filterCategory,
+        month: selectedMonth,
+        limit: 50,
+      }),
+      getExpenseSummaryByMonth(db, selectedMonth, todayISODate()),
+    ]);
     setExpenses(rows);
-  }, [db, filterCategory]);
+    setSummary(monthSummary);
+  }, [db, filterCategory, selectedMonth]);
 
   useEffect(() => {
     let cancelled = false;
-    void getRecentExpenses(db, {
-      category: filterCategory === 'all' ? undefined : filterCategory,
-      limit: 50,
-    }).then((rows) => {
+    void Promise.all([
+      getRecentExpenses(db, {
+        category: filterCategory === 'all' ? undefined : filterCategory,
+        month: selectedMonth,
+        limit: 50,
+      }),
+      getExpenseSummaryByMonth(db, selectedMonth, todayISODate()),
+    ]).then(([rows, monthSummary]) => {
       if (!cancelled) {
         setExpenses(rows);
+        setSummary(monthSummary);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [db, filterCategory]);
+  }, [db, filterCategory, selectedMonth]);
 
   const handleSubmit = async () => {
     if (amount <= 0) {
@@ -264,6 +314,91 @@ export function ExpensesScreen() {
                   {submitting ? 'Menyimpan...' : 'Catat Pengeluaran'}
                 </Text>
               </Pressable>
+            </Card>
+
+            <Card style={styles.summaryCard}>
+              <View style={styles.summaryHeader}>
+                <Text style={styles.summaryTitle}>Ringkasan</Text>
+                <View style={styles.monthPicker}>
+                  <Pressable
+                    onPress={() => setSelectedMonth((m) => shiftMonth(m, -1))}
+                    hitSlop={8}
+                    style={styles.monthBtn}
+                    accessibilityLabel="Bulan sebelumnya"
+                  >
+                    <Ionicons name="chevron-back" size={18} color={colors.textPrimary} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setSelectedMonth(currentMonth)}
+                    style={styles.monthLabelWrap}
+                  >
+                    <Text style={styles.monthLabel}>{formatMonthLabel(selectedMonth)}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setSelectedMonth((m) => shiftMonth(m, 1))}
+                    hitSlop={8}
+                    style={styles.monthBtn}
+                    accessibilityLabel="Bulan berikutnya"
+                  >
+                    <Ionicons name="chevron-forward" size={18} color={colors.textPrimary} />
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={styles.statRow}>
+                <View style={styles.statBox}>
+                  <Text style={styles.statLabel}>Hari Ini</Text>
+                  <Text style={styles.statValue}>{formatRupiah(summary.totalToday)}</Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statLabel}>Total Bulan</Text>
+                  <Text style={[styles.statValue, styles.statValuePrimary]}>
+                    {formatRupiah(summary.totalMonth)}
+                  </Text>
+                </View>
+              </View>
+
+              {summary.byCategory.length > 0 ? (
+                <View style={styles.categoryBreakdown}>
+                  {summary.byCategory.map((item) => {
+                    const cat = CATEGORY_MAP[item.category] ?? {
+                      label: item.category,
+                      icon: 'receipt-outline',
+                    };
+                    const pct =
+                      summary.totalMonth > 0
+                        ? Math.round((item.total / summary.totalMonth) * 100)
+                        : 0;
+                    return (
+                      <View key={item.category} style={styles.breakdownRow}>
+                        <View style={styles.breakdownTop}>
+                          <View style={styles.breakdownLabelWrap}>
+                            <Ionicons
+                              name={cat.icon as keyof typeof Ionicons.glyphMap}
+                              size={15}
+                              color={colors.primary}
+                            />
+                            <Text style={styles.breakdownLabel}>{cat.label}</Text>
+                            <Text style={styles.breakdownPct}>{pct}%</Text>
+                          </View>
+                          <Text style={styles.breakdownAmount}>
+                            {formatRupiah(item.total)}
+                          </Text>
+                        </View>
+                        <View style={styles.progressTrack}>
+                          <View
+                            style={[styles.progressFill, { width: `${pct}%` }]}
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text style={styles.emptySummaryText}>
+                  Belum ada pengeluaran di bulan ini.
+                </Text>
+              )}
             </Card>
 
             <View style={styles.listHeader}>
@@ -465,5 +600,115 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     padding: 4,
+  },
+  summaryCard: {
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  summaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  summaryTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  monthPicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    gap: 4,
+  },
+  monthBtn: {
+    padding: 4,
+  },
+  monthLabelWrap: {
+    paddingHorizontal: 6,
+  },
+  monthLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  statRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: colors.background,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 2,
+  },
+  statLabel: {
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  statValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  statValuePrimary: {
+    color: colors.primary,
+  },
+  categoryBreakdown: {
+    gap: spacing.xs,
+    marginTop: 2,
+  },
+  breakdownRow: {
+    gap: 4,
+  },
+  breakdownTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  breakdownLabelWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  breakdownLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  breakdownPct: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  breakdownAmount: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: radius.full,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+  },
+  emptySummaryText: {
+    fontSize: 13,
+    color: colors.textMuted,
+    textAlign: 'center',
+    paddingVertical: spacing.xs,
   },
 });
