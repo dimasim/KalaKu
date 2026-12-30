@@ -1,10 +1,13 @@
 import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
 import { DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
+import { SQLiteProvider } from 'expo-sqlite';
+import { DATABASE_NAME, initializeDatabase } from '../db/database';
 
 export default function RootLayout() {
   return (
-    <ThemeProvider value={DefaultTheme}>
+    <SQLiteProvider databaseName={DATABASE_NAME} onInit={initializeDatabase}>
+      <ThemeProvider value={DefaultTheme}>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -53,5 +56,6 @@ export default function RootLayout() {
         />
       </Stack>
     </ThemeProvider>
+    </SQLiteProvider>
   );
 }
