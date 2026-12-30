@@ -46,6 +46,25 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 2,
+    name: 'create_expenses',
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS expenses (
+          id TEXT PRIMARY KEY,
+          amount INTEGER NOT NULL,
+          category TEXT NOT NULL,
+          spent_at TEXT NOT NULL,
+          note TEXT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_expenses_spent_at ON expenses(spent_at);
+        CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category);
+      `);
+    },
+  },
 ];
 
 /**
