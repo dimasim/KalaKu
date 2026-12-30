@@ -239,6 +239,40 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 10,
+    name: 'create_maintenance_items_and_logs',
+    tables: ['maintenance_items', 'maintenance_logs'],
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS maintenance_items (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'vehicle',
+          current_km INTEGER NULL,
+          last_service_km INTEGER NULL,
+          interval_km INTEGER NULL,
+          last_service_date TEXT NULL,
+          interval_days INTEGER NULL,
+          note TEXT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS maintenance_logs (
+          id TEXT PRIMARY KEY,
+          item_id TEXT NOT NULL REFERENCES maintenance_items(id) ON DELETE CASCADE,
+          service_date TEXT NOT NULL,
+          odometer_km INTEGER NULL,
+          cost INTEGER NULL,
+          note TEXT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_maintenance_logs_item_id ON maintenance_logs (item_id);
+      `);
+    },
+  },
 ];
 
 /**
