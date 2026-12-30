@@ -64,7 +64,13 @@ interface FeedbackMessage {
   text: string;
 }
 
-export function BackupRestoreCard() {
+export interface BackupRestoreCardProps {
+  onRestoreSuccess?: () => void;
+}
+
+export function BackupRestoreCard({
+  onRestoreSuccess,
+}: BackupRestoreCardProps = {}) {
   const db = useSQLiteContext();
 
   const [stats, setStats] = useState<DatabaseBackupStats | null>(null);
@@ -149,6 +155,7 @@ export function BackupRestoreCard() {
       const result = await restoreDatabaseBackup(db, pendingRestore.payload);
       setPendingRestore(null);
       await loadStats();
+      onRestoreSuccess?.();
       setFeedback({
         type: 'success',
         text: `Restore berhasil! ${result.restoredRows} baris dari ${result.tableSummaries.length} tabel telah dipulihkan.`,
