@@ -11,25 +11,21 @@ export interface HubMenuItem {
   icon: IoniconName;
   title: string;
   subtitle: string;
-  accentColor?: string;
-  accentSoftColor?: string;
 }
 
 export interface HubMenuListProps {
   heading: string;
   subheading: string;
-  heroIcon?: IoniconName;
-  heroAccentColor?: string;
-  heroAccentSoftColor?: string;
+  featured: HubMenuItem;
+  featuredLabel?: string;
   items: readonly HubMenuItem[];
 }
 
 export function HubMenuList({
   heading,
   subheading,
-  heroIcon = 'grid-outline',
-  heroAccentColor = colors.primary,
-  heroAccentSoftColor = colors.primarySoft,
+  featured,
+  featuredLabel = 'Aksi Utama',
   items,
 }: HubMenuListProps) {
   return (
@@ -38,68 +34,74 @@ export function HubMenuList({
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <View
-            style={[
-              styles.heroIconBox,
-              { backgroundColor: heroAccentSoftColor },
-            ]}
-          >
-            <Ionicons name={heroIcon} size={24} color={heroAccentColor} />
-          </View>
-          <View
-            style={[
-              styles.countBadge,
-              { backgroundColor: heroAccentSoftColor },
-            ]}
-          >
-            <Text style={[styles.countBadgeText, { color: heroAccentColor }]}>
-              {items.length} Modul
-            </Text>
-          </View>
-        </View>
+      <View style={styles.header}>
         <Text style={styles.heading}>{heading}</Text>
         <Text style={styles.subheading}>{subheading}</Text>
       </View>
 
-      <Text style={styles.sectionLabel}>Pilih Fitur</Text>
+      {/* Focal Point: Featured Primary Action */}
+      <Link href={featured.href} asChild>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={featured.title}
+          style={({ pressed }) => [
+            styles.featuredCard,
+            pressed && styles.featuredCardPressed,
+          ]}
+        >
+          <View style={styles.featuredTop}>
+            <View style={styles.featuredIconBox}>
+              <Ionicons name={featured.icon} size={24} color={colors.white} />
+            </View>
+            <View style={styles.featuredBadge}>
+              <Text style={styles.featuredBadgeText}>{featuredLabel}</Text>
+            </View>
+          </View>
+          <Text style={styles.featuredTitle}>{featured.title}</Text>
+          <Text style={styles.featuredSubtitle}>{featured.subtitle}</Text>
+          <View style={styles.featuredFooter}>
+            <Text style={styles.featuredActionText}>Buka sekarang</Text>
+            <Ionicons name="arrow-forward" size={16} color={colors.white} />
+          </View>
+        </Pressable>
+      </Link>
 
-      <View style={styles.list}>
-        {items.map((item) => {
-          const accent = item.accentColor ?? colors.primary;
-          const accentSoft = item.accentSoftColor ?? colors.primarySoft;
-
+      {/* Secondary Modules: Clean Grouped List */}
+      <Text style={styles.sectionLabel}>Menu Lainnya</Text>
+      <View style={styles.groupedCard}>
+        {items.map((item, index) => {
+          const isLast = index === items.length - 1;
           return (
             <Link key={String(item.href)} href={item.href} asChild>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={item.title}
                 style={({ pressed }) => [
-                  styles.menuCard,
-                  pressed && styles.menuCardPressed,
+                  styles.listRow,
+                  !isLast && styles.listRowBorder,
+                  pressed && styles.listRowPressed,
                 ]}
               >
-                <View
-                  style={[styles.iconBox, { backgroundColor: accentSoft }]}
-                >
-                  <Ionicons name={item.icon} size={24} color={accent} />
+                <View style={styles.rowIconBox}>
+                  <Ionicons
+                    name={item.icon}
+                    size={20}
+                    color={colors.primary}
+                  />
                 </View>
-                <View style={styles.textContainer}>
-                  <Text style={styles.itemTitle} numberOfLines={1}>
+                <View style={styles.rowTextContainer}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
                     {item.title}
                   </Text>
-                  <Text style={styles.itemSubtitle} numberOfLines={2}>
+                  <Text style={styles.rowSubtitle} numberOfLines={2}>
                     {item.subtitle}
                   </Text>
                 </View>
-                <View style={styles.chevronBox}>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={18}
-                    color={colors.textMuted}
-                  />
-                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={colors.textMuted}
+                />
               </Pressable>
             </Link>
           );
@@ -118,43 +120,11 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     paddingBottom: spacing.xxl + spacing.md,
   },
-  heroCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.xl,
-    shadowColor: colors.textPrimary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  heroTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  heroIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  countBadge: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-    borderRadius: radius.full,
-  },
-  countBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
+  header: {
+    marginBottom: spacing.lg,
   },
   heading: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '700',
     color: colors.textPrimary,
     marginBottom: spacing.xs,
@@ -162,7 +132,69 @@ const styles = StyleSheet.create({
   subheading: {
     fontSize: 14,
     lineHeight: 20,
-    color: colors.textSecondary,
+    color: colors.textMuted,
+  },
+  featuredCard: {
+    backgroundColor: colors.primary,
+    borderRadius: radius.lg,
+    padding: spacing.xl,
+    marginBottom: spacing.xl,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  featuredCardPressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.985 }],
+  },
+  featuredTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  featuredIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featuredBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.full,
+  },
+  featuredBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.white,
+  },
+  featuredTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.white,
+    marginBottom: spacing.xs,
+  },
+  featuredSubtitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(255, 255, 255, 0.88)',
+    marginBottom: spacing.lg,
+  },
+  featuredFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  featuredActionText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.white,
   },
   sectionLabel: {
     fontSize: 12,
@@ -170,59 +202,51 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
     marginLeft: spacing.xs,
   },
-  list: {
-    gap: spacing.md,
-  },
-  menuCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  groupedCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    padding: spacing.lg,
-    minHeight: 78,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: spacing.md + 2,
-    shadowColor: colors.textPrimary,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
+    overflow: 'hidden',
   },
-  menuCardPressed: {
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: spacing.md + 2,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+  },
+  listRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  listRowPressed: {
     backgroundColor: colors.surfaceMuted,
-    transform: [{ scale: 0.985 }],
   },
-  iconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md + 2,
+  rowIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  textContainer: {
+  rowTextContainer: {
     flex: 1,
   },
-  itemTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+  rowTitle: {
+    fontSize: 15,
+    fontWeight: '600',
     color: colors.textPrimary,
-    marginBottom: 3,
+    marginBottom: 2,
   },
-  itemSubtitle: {
+  rowSubtitle: {
     fontSize: 13,
     lineHeight: 18,
     color: colors.textMuted,
-  },
-  chevronBox: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.full,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
