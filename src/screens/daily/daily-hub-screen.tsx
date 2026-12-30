@@ -25,8 +25,6 @@ const DAILY_MODULES: readonly HubMenuItem[] = [
 export function DailyHubScreen() {
   return (
     <HubMenuList
-      heading="Aktivitas Harian"
-      subheading="Kelola kebiasaan rutin, perawatan kendaraan, dan catatan cepat."
       featured={FEATURED_DAILY}
       featuredLabel="Fokus Harian"
       items={DAILY_MODULES}

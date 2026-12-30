@@ -37,8 +37,6 @@ const FINANCE_MODULES: readonly HubMenuItem[] = [
 export function FinanceHubScreen() {
   return (
     <HubMenuList
-      heading="Keuangan Pribadi"
-      subheading="Catat pengeluaran dan kelola finansial pribadi (100% offline)."
       featured={FEATURED_FINANCE}
       featuredLabel="Paling Sering Dipakai"
       items={FINANCE_MODULES}

@@ -14,8 +14,8 @@ export interface HubMenuItem {
 }
 
 export interface HubMenuListProps {
-  heading: string;
-  subheading: string;
+  heading?: string;
+  subheading?: string;
   featured: HubMenuItem;
   featuredLabel?: string;
   items: readonly HubMenuItem[];
@@ -34,10 +34,12 @@ export function HubMenuList({
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.header}>
-        <Text style={styles.heading}>{heading}</Text>
-        <Text style={styles.subheading}>{subheading}</Text>
-      </View>
+      {(heading || subheading) && (
+        <View style={styles.header}>
+          {heading ? <Text style={styles.heading}>{heading}</Text> : null}
+          {subheading ? <Text style={styles.subheading}>{subheading}</Text> : null}
+        </View>
+      )}
 
       {/* Focal Point: Featured Primary Action */}
       <Link href={featured.href} asChild>
@@ -114,11 +116,14 @@ export function HubMenuList({
 const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
+    width: '100%',
     backgroundColor: colors.background,
   },
   contentContainer: {
-    padding: spacing.lg,
+    paddingTop: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxl + spacing.md,
+    justifyContent: 'flex-start',
   },
   header: {
     marginBottom: spacing.lg,
@@ -136,14 +141,14 @@ const styles = StyleSheet.create({
   },
   featuredCard: {
     backgroundColor: colors.primary,
-    borderRadius: radius.lg,
+    borderRadius: radius.lg + 4,
     padding: spacing.xl,
     marginBottom: spacing.xl,
     shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.24,
+    shadowRadius: 16,
+    elevation: 5,
   },
   featuredCardPressed: {
     opacity: 0.92,
@@ -175,8 +180,9 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   featuredTitle: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: '700',
+    letterSpacing: -0.3,
     color: colors.white,
     marginBottom: spacing.xs,
   },
@@ -207,10 +213,15 @@ const styles = StyleSheet.create({
   },
   groupedCard: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.lg + 2,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
   },
   listRow: {
     flexDirection: 'row',
