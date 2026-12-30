@@ -31,17 +31,21 @@ import {
 } from '@/db/repositories/debt-repository';
 import { getPaymentSources } from '@/db/repositories/source-repository';
 import {
+  advanceDebtDueDate,
+  getSuggestedDebtPaymentAmount,
   listDebtsWithSummary,
   recordDebtPayment,
   removeDebtPayment,
   syncDebtStatus,
 } from '@/services/debt-service';
 import { colors, radius, spacing, typography } from '@/theme';
-import type {
-  DebtPayment,
-  DebtStatus,
-  DebtType,
-  DebtWithSummary,
+import {
+  DEBT_PAYMENT_CYCLES,
+  type DebtPayment,
+  type DebtPaymentCycle,
+  type DebtStatus,
+  type DebtType,
+  type DebtWithSummary,
 } from '@/types/debt';
 import { formatRupiah } from '@/utils/currency';
 import { todayISODate } from '@/utils/date';
@@ -92,6 +96,8 @@ export function DebtsScreen() {
   const [partyName, setPartyName] = useState('');
   const [amount, setAmount] = useState(0);
   const [source, setSource] = useState<string | null>(null);
+  const [paymentCycle, setPaymentCycle] = useState<DebtPaymentCycle>('none');
+  const [installmentAmount, setInstallmentAmount] = useState(0);
   const [transactionDate, setTransactionDate] = useState(todayISODate());
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
@@ -106,6 +112,9 @@ export function DebtsScreen() {
   const [paymentDate, setPaymentDate] = useState(todayISODate());
   const [paymentNote, setPaymentNote] = useState('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentSuccessInfo, setPaymentSuccessInfo] = useState<string | null>(
+    null
+  );
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
 
   const loadDebts = useCallback(async () => {
@@ -177,12 +186,22 @@ export function DebtsScreen() {
     });
   }, [debts, typeFilter, statusFilter]);
 
+  const handleSelectCycle = (nextCycle: DebtPaymentCycle) => {
+    setPaymentCycle(nextCycle);
+    if (nextCycle !== 'none' && !dueDate.trim()) {
+      const baseDate = transactionDate.trim() || todayISODate();
+      setDueDate(advanceDebtDueDate(baseDate, nextCycle));
+    }
+  };
+
   const openCreateModal = () => {
     setEditingDebt(null);
     setFormType('debt');
     setPartyName('');
     setAmount(0);
     setSource(null);
+    setPaymentCycle('none');
+    setInstallmentAmount(0);
     setTransactionDate(todayISODate());
     setDueDate('');
     setNote('');
@@ -196,6 +215,8 @@ export function DebtsScreen() {
     setPartyName(item.party_name);
     setAmount(item.amount);
     setSource(item.source);
+    setPaymentCycle(item.payment_cycle ?? 'none');
+    setInstallmentAmount(item.installment_amount ?? 0);
     setTransactionDate(item.transaction_date);
     setDueDate(item.due_date ?? '');
     setNote(item.note ?? '');
@@ -215,6 +236,22 @@ export function DebtsScreen() {
     }
     const trimmedTxDate = transactionDate.trim() || todayISODate();
     const trimmedDueDate = dueDate.trim() || null;
+    if (paymentCycle !== 'none' && !trimmedDueDate) {
+      setFormError(
+        'Tanggal jatuh tempo wajib diisi untuk siklus cicilan Mingguan atau Bulanan.'
+      );
+      return;
+    }
+    if (paymentCycle !== 'none' && installmentAmount > amount) {
+      setFormError(
+        'Nominal cicilan per periode tidak boleh melebihi total nominal.'
+      );
+      return;
+    }
+    const normalizedInstallment =
+      paymentCycle === 'none' || installmentAmount <= 0
+        ? null
+        : installmentAmount;
     const trimmedNote = note.trim() || null;
 
     setSubmitting(true);
@@ -227,6 +264,8 @@ export function DebtsScreen() {
           party_name: trimmedName,
           amount,
           source,
+          payment_cycle: paymentCycle,
+          installment_amount: normalizedInstallment,
           transaction_date: trimmedTxDate,
           due_date: trimmedDueDate,
           note: trimmedNote,
@@ -238,6 +277,8 @@ export function DebtsScreen() {
           party_name: trimmedName,
           amount,
           source,
+          payment_cycle: paymentCycle,
+          installment_amount: normalizedInstallment,
           transaction_date: trimmedTxDate,
           due_date: trimmedDueDate,
           note: trimmedNote,
@@ -277,11 +318,12 @@ export function DebtsScreen() {
 
   const openPaymentModal = async (item: DebtWithSummary) => {
     setSelectedDebt(item);
-    setPaymentAmount(item.remaining_amount > 0 ? item.remaining_amount : 0);
+    setPaymentAmount(getSuggestedDebtPaymentAmount(item));
     setPaymentSource(item.source);
     setPaymentDate(todayISODate());
     setPaymentNote('');
     setPaymentError(null);
+    setPaymentSuccessInfo(null);
     try {
       const logs = await getPaymentsByDebtId(db, item.id);
       setPayments(logs);
@@ -300,6 +342,7 @@ export function DebtsScreen() {
 
     setPaymentSubmitting(true);
     setPaymentError(null);
+    setPaymentSuccessInfo(null);
     try {
       const result = await recordDebtPayment(db, {
         debt_id: selectedDebt.id,
@@ -312,9 +355,16 @@ export function DebtsScreen() {
       setPayments(logs);
       if (result.debt) {
         setSelectedDebt(result.debt);
-        setPaymentAmount(
-          result.debt.remaining_amount > 0 ? result.debt.remaining_amount : 0
-        );
+        setPaymentAmount(getSuggestedDebtPaymentAmount(result.debt));
+        if (result.advancedDueDate) {
+          setPaymentSuccessInfo(
+            `Cicilan tercatat. Jatuh tempo berikutnya maju ke ${result.advancedDueDate}.`
+          );
+        } else if (result.debt.status === 'paid') {
+          setPaymentSuccessInfo(
+            'Pembayaran tercatat. Catatan ini sekarang sudah Lunas!'
+          );
+        }
       }
       setPaymentNote('');
       await loadDebts();
@@ -347,7 +397,9 @@ export function DebtsScreen() {
               setPayments(logs);
               if (updated) {
                 setSelectedDebt(updated);
+                setPaymentAmount(getSuggestedDebtPaymentAmount(updated));
               }
+              setPaymentSuccessInfo(null);
               await loadDebts();
             } catch (error) {
               console.error('Failed to delete payment:', error);
@@ -361,6 +413,13 @@ export function DebtsScreen() {
   const renderDebtItem = ({ item }: { item: DebtWithSummary }) => {
     const statusBadge = getStatusBadge(item.status);
     const isDebt = item.type === 'debt';
+    const hasCycle = item.payment_cycle && item.payment_cycle !== 'none';
+    const cycleBadgeLabel =
+      item.payment_cycle === 'weekly'
+        ? 'Cicilan Mingguan'
+        : item.payment_cycle === 'monthly'
+          ? 'Cicilan Bulanan'
+          : null;
 
     return (
       <Card style={styles.debtCard}>
@@ -371,6 +430,9 @@ export function DebtsScreen() {
               variant={isDebt ? 'danger' : 'primary'}
             />
             <Badge label={statusBadge.label} variant={statusBadge.variant} />
+            {cycleBadgeLabel ? (
+              <Badge label={cycleBadgeLabel} variant="neutral" />
+            ) : null}
           </View>
           <View style={styles.cardActions}>
             <Pressable
@@ -412,12 +474,28 @@ export function DebtsScreen() {
               {formatRupiah(item.amount)}
             </Text>
           ) : null}
+          {hasCycle &&
+          item.installment_amount &&
+          item.installment_amount > 0 &&
+          item.status !== 'paid' ? (
+            <Text style={styles.installmentHintText}>
+              Angsuran{' '}
+              {formatRupiah(
+                Math.min(item.installment_amount, item.remaining_amount)
+              )}{' '}
+              / {item.payment_cycle === 'weekly' ? 'minggu' : 'bulan'}
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.cardMeta}>
           <Text style={styles.metaText}>Tanggal: {item.transaction_date}</Text>
           {item.due_date ? (
-            <Text style={styles.metaText}>Jatuh tempo: {item.due_date}</Text>
+            <Text style={styles.metaText}>
+              {hasCycle && item.status !== 'paid'
+                ? `Jatuh tempo berikutnya: ${item.due_date}`
+                : `Jatuh tempo: ${item.due_date}`}
+            </Text>
           ) : null}
           {item.source ? (
             <Text style={styles.metaText}>Bank / E-Wallet: {item.source}</Text>
@@ -598,12 +676,59 @@ export function DebtsScreen() {
 
         <View style={styles.formGroup}>
           <RupiahInput
-            label="Nominal"
+            label="Total Nominal"
             value={amount}
             onChangeValue={setAmount}
             placeholder="0"
           />
         </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Siklus Cicilan</Text>
+          <View style={styles.cycleSelector}>
+            {DEBT_PAYMENT_CYCLES.map((option) => {
+              const active = paymentCycle === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  style={[
+                    styles.cycleOption,
+                    active && styles.cycleOptionActive,
+                  ]}
+                  onPress={() => handleSelectCycle(option.value)}
+                >
+                  <Text
+                    style={[
+                      styles.cycleOptionText,
+                      active && styles.cycleOptionTextActive,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {paymentCycle !== 'none' ? (
+          <View style={styles.formGroup}>
+            <RupiahInput
+              label={
+                paymentCycle === 'weekly'
+                  ? 'Nominal Cicilan per Minggu (Opsional)'
+                  : 'Nominal Cicilan per Bulan (Opsional)'
+              }
+              value={installmentAmount}
+              onChangeValue={setInstallmentAmount}
+              placeholder="0"
+            />
+            <Text style={styles.helperText}>
+              Otomatis mengisi nominal saat buka modal Bayar Cicilan (tetap bisa
+              diubah).
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.formGroup}>
           <SourcePicker
@@ -625,12 +750,23 @@ export function DebtsScreen() {
 
         <View style={styles.formGroup}>
           <DatePickerInput
-            label="Jatuh Tempo (Opsional)"
+            label={
+              paymentCycle !== 'none'
+                ? 'Jatuh Tempo Berikutnya'
+                : 'Jatuh Tempo (Opsional)'
+            }
             value={dueDate}
             onChange={setDueDate}
             placeholder="Pilih tanggal jatuh tempo"
-            optional
+            optional={paymentCycle === 'none'}
           />
+          {paymentCycle !== 'none' ? (
+            <Text style={styles.helperText}>
+              Otomatis maju{' '}
+              {paymentCycle === 'weekly' ? '+7 hari' : '+1 bulan'} setiap kali
+              catat cicilan sebelum lunas.
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.formGroup}>
@@ -690,7 +826,48 @@ export function DebtsScreen() {
                   {formatRupiah(selectedDebt.remaining_amount)}
                 </Text>
               </View>
+              {selectedDebt.payment_cycle &&
+              selectedDebt.payment_cycle !== 'none' ? (
+                <>
+                  <View style={styles.paymentSummaryDivider} />
+                  <View style={styles.paymentSummaryRow}>
+                    <Text style={styles.summaryLabel}>Siklus Cicilan</Text>
+                    <Text style={styles.paymentSummaryMeta}>
+                      {selectedDebt.payment_cycle === 'weekly'
+                        ? 'Mingguan'
+                        : 'Bulanan'}
+                      {selectedDebt.installment_amount &&
+                      selectedDebt.installment_amount > 0
+                        ? ` · ${formatRupiah(selectedDebt.installment_amount)}`
+                        : ''}
+                    </Text>
+                  </View>
+                  {selectedDebt.due_date && selectedDebt.status !== 'paid' ? (
+                    <View style={styles.paymentSummaryRow}>
+                      <Text style={styles.summaryLabel}>
+                        Jatuh Tempo Berikutnya
+                      </Text>
+                      <Text style={styles.paymentSummaryMeta}>
+                        {selectedDebt.due_date}
+                      </Text>
+                    </View>
+                  ) : null}
+                </>
+              ) : null}
             </View>
+
+            {paymentSuccessInfo ? (
+              <View style={styles.paymentSuccessBanner}>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={16}
+                  color={colors.success}
+                />
+                <Text style={styles.paymentSuccessText}>
+                  {paymentSuccessInfo}
+                </Text>
+              </View>
+            ) : null}
 
             {selectedDebt.status !== 'paid' ? (
               <View style={styles.paymentFormSection}>
@@ -858,7 +1035,10 @@ const styles = StyleSheet.create({
   },
   badgeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    flex: 1,
     gap: spacing.xs,
+    marginRight: spacing.xs,
   },
   cardActions: {
     flexDirection: 'row',
@@ -881,6 +1061,11 @@ const styles = StyleSheet.create({
   subAmountText: {
     ...typography.caption,
     color: colors.textSecondary,
+  },
+  installmentHintText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '600',
   },
   cardMeta: {
     flexDirection: 'row',
@@ -952,6 +1137,37 @@ const styles = StyleSheet.create({
   typeOptionTextActive: {
     color: '#FFFFFF',
   },
+  cycleSelector: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  cycleOption: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  cycleOptionActive: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+  },
+  cycleOptionText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  cycleOptionTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  helperText: {
+    ...typography.caption,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
   input: {
     borderWidth: 1,
     borderColor: colors.border,
@@ -1002,6 +1218,32 @@ const styles = StyleSheet.create({
     ...typography.body,
     fontWeight: '600',
     color: colors.textPrimary,
+  },
+  paymentSummaryDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: spacing.xs,
+  },
+  paymentSummaryMeta: {
+    ...typography.caption,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  paymentSuccessBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.successSoft,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  paymentSuccessText: {
+    ...typography.caption,
+    color: colors.success,
+    fontWeight: '600',
+    flex: 1,
   },
   paymentFormSection: {
     marginBottom: spacing.md,

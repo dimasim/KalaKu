@@ -2,6 +2,18 @@ export type DebtType = 'debt' | 'receivable';
 
 export type DebtStatus = 'unpaid' | 'partial' | 'paid';
 
+export type DebtPaymentCycle = 'none' | 'weekly' | 'monthly';
+
+export const DEBT_PAYMENT_CYCLES: readonly {
+  value: DebtPaymentCycle;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { value: 'none', label: 'Bebas / Sekali Bayar', shortLabel: 'Sekali Bayar' },
+  { value: 'weekly', label: 'Mingguan', shortLabel: 'Mingguan' },
+  { value: 'monthly', label: 'Bulanan', shortLabel: 'Bulanan' },
+];
+
 export interface Debt {
   id: string;
   party_name: string;
@@ -10,6 +22,8 @@ export interface Debt {
   source: string | null;
   transaction_date: string;
   due_date: string | null;
+  payment_cycle: DebtPaymentCycle;
+  installment_amount: number | null;
   note: string | null;
   status: DebtStatus;
   created_at: string;
@@ -33,6 +47,8 @@ export interface CreateDebtInput {
   source?: string | null;
   transaction_date: string;
   due_date?: string | null;
+  payment_cycle?: DebtPaymentCycle;
+  installment_amount?: number | null;
   note?: string | null;
 }
 
@@ -43,6 +59,8 @@ export interface UpdateDebtInput {
   source?: string | null;
   transaction_date?: string;
   due_date?: string | null;
+  payment_cycle?: DebtPaymentCycle;
+  installment_amount?: number | null;
   note?: string | null;
   status?: DebtStatus;
 }

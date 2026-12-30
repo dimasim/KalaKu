@@ -4,7 +4,7 @@ import type {
   DashboardPinnedNote,
   DashboardReadyWishlistItem,
 } from '@/types/dashboard';
-import type { DebtStatus, DebtType } from '@/types/debt';
+import type { DebtPaymentCycle, DebtStatus, DebtType } from '@/types/debt';
 import type { JobStatus } from '@/types/job';
 import type { BillingCycle } from '@/types/subscription';
 
@@ -37,6 +37,8 @@ export interface DueDebtRow {
   amount: number;
   due_date: string;
   status: DebtStatus;
+  payment_cycle: DebtPaymentCycle;
+  installment_amount: number | null;
   remaining_amount: number;
 }
 
@@ -139,6 +141,8 @@ export async function getDueDebtsRows(
        d.amount,
        d.due_date,
        d.status,
+       d.payment_cycle,
+       d.installment_amount,
        MAX(0, d.amount - COALESCE(p.total_paid, 0)) AS remaining_amount
      FROM debts d
      LEFT JOIN (

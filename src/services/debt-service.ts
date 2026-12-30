@@ -12,9 +12,11 @@ import { createExpense } from '../db/repositories/expense-repository';
 import type {
   CreateDebtPaymentInput,
   DebtPayment,
+  DebtPaymentCycle,
   DebtStatus,
   DebtWithSummary,
 } from '../types/debt';
+import { toISODate } from '../utils/date';
 
 export function computeDebtStatus(
   totalAmount: number,
@@ -34,6 +36,67 @@ export function computeRemainingAmount(
   totalPaid: number
 ): number {
   return Math.max(0, totalAmount - totalPaid);
+}
+
+/**
+ * Memajukan tanggal jatuh tempo sebesar +7 hari (weekly) atau +1 bulan (monthly)
+ * dengan pembatasan akhir bulan (mis. 31 Jan -> 28/29 Feb).
+ */
+export function advanceDebtDueDate(
+  isoDate: string,
+  cycle: DebtPaymentCycle
+): string {
+  if (cycle === 'none') {
+    return isoDate;
+  }
+
+  const [yStr, mStr, dStr] = isoDate.split('-');
+  const year = Number(yStr);
+  const monthIndex = Number(mStr) - 1;
+  const day = Number(dStr);
+
+  if (
+    Number.isNaN(year) ||
+    Number.isNaN(monthIndex) ||
+    Number.isNaN(day)
+  ) {
+    return isoDate;
+  }
+
+  if (cycle === 'weekly') {
+    return toISODate(new Date(year, monthIndex, day + 7));
+  }
+
+  const targetMonthStart = new Date(year, monthIndex + 1, 1);
+  const targetYear = targetMonthStart.getFullYear();
+  const targetMonth = targetMonthStart.getMonth();
+  const maxDayInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const clampedDay = Math.min(day, maxDayInTargetMonth);
+
+  return toISODate(new Date(targetYear, targetMonth, clampedDay));
+}
+
+/**
+ * Menghitung saran nominal pembayaran cicilan berdasarkan sisa utang
+ * dan pengaturan `installment_amount` per periode.
+ */
+export function getSuggestedDebtPaymentAmount(
+  debt: Pick<
+    DebtWithSummary,
+    'remaining_amount' | 'payment_cycle' | 'installment_amount'
+  >
+): number {
+  if (debt.remaining_amount <= 0) {
+    return 0;
+  }
+  if (
+    debt.payment_cycle !== 'none' &&
+    debt.installment_amount !== null &&
+    debt.installment_amount > 0
+  ) {
+    return Math.min(debt.installment_amount, debt.remaining_amount);
+  }
+  return debt.remaining_amount;
 }
 
 export async function syncDebtStatus(
@@ -97,9 +160,34 @@ export async function listDebtsWithSummary(
 export async function recordDebtPayment(
   db: SQLiteDatabase,
   input: CreateDebtPaymentInput
-): Promise<{ payment: DebtPayment; debt: DebtWithSummary | null }> {
+): Promise<{
+  payment: DebtPayment;
+  debt: DebtWithSummary | null;
+  advancedDueDate: string | null;
+}> {
   const payment = await createDebtPayment(db, input);
-  const debt = await syncDebtStatus(db, input.debt_id);
+  let debt = await syncDebtStatus(db, input.debt_id);
+  let advancedDueDate: string | null = null;
+
+  if (
+    debt &&
+    debt.status !== 'paid' &&
+    debt.payment_cycle !== 'none' &&
+    debt.due_date
+  ) {
+    const nextDueDate = advanceDebtDueDate(debt.due_date, debt.payment_cycle);
+    if (nextDueDate !== debt.due_date) {
+      const updated = await updateDebt(db, debt.id, { due_date: nextDueDate });
+      if (updated) {
+        debt = {
+          ...updated,
+          total_paid: debt.total_paid,
+          remaining_amount: debt.remaining_amount,
+        };
+        advancedDueDate = nextDueDate;
+      }
+    }
+  }
 
   if (debt && debt.type === 'debt') {
     const note = input.note
@@ -114,7 +202,7 @@ export async function recordDebtPayment(
     });
   }
 
-  return { payment, debt };
+  return { payment, debt, advancedDueDate };
 }
 
 export async function removeDebtPayment(

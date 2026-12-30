@@ -52,11 +52,19 @@ export async function createDebt(
 ): Promise<Debt> {
   const id = generateId();
   const now = nowISO();
+  const paymentCycle = input.payment_cycle ?? 'none';
+  const installmentAmount =
+    paymentCycle === 'none'
+      ? null
+      : input.installment_amount && input.installment_amount > 0
+        ? input.installment_amount
+        : null;
 
   await db.runAsync(
     `INSERT INTO debts (
-      id, party_name, amount, type, source, transaction_date, due_date, note, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)`,
+      id, party_name, amount, type, source, transaction_date, due_date,
+      payment_cycle, installment_amount, note, status, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)`,
     [
       id,
       input.party_name,
@@ -65,6 +73,8 @@ export async function createDebt(
       input.source ?? null,
       input.transaction_date,
       input.due_date ?? null,
+      paymentCycle,
+      installmentAmount,
       input.note ?? null,
       now,
       now,
@@ -88,6 +98,18 @@ export async function updateDebt(
     return null;
   }
 
+  const nextCycle = input.payment_cycle ?? existing.payment_cycle ?? 'none';
+  const rawInstallment =
+    input.installment_amount !== undefined
+      ? input.installment_amount
+      : existing.installment_amount;
+  const nextInstallmentAmount =
+    nextCycle === 'none'
+      ? null
+      : rawInstallment && rawInstallment > 0
+        ? rawInstallment
+        : null;
+
   const now = nowISO();
   await db.runAsync(
     `UPDATE debts SET
@@ -97,6 +119,8 @@ export async function updateDebt(
       source = ?,
       transaction_date = ?,
       due_date = ?,
+      payment_cycle = ?,
+      installment_amount = ?,
       note = ?,
       status = ?,
       updated_at = ?
@@ -108,6 +132,8 @@ export async function updateDebt(
       input.source !== undefined ? input.source : existing.source,
       input.transaction_date ?? existing.transaction_date,
       input.due_date !== undefined ? input.due_date : existing.due_date,
+      nextCycle,
+      nextInstallmentAmount,
       input.note !== undefined ? input.note : existing.note,
       input.status ?? existing.status,
       now,

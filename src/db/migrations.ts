@@ -292,6 +292,16 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 12,
+    name: 'add_debt_payment_cycles',
+    up: async (db) => {
+      await db.execAsync(`
+        ALTER TABLE debts ADD COLUMN payment_cycle TEXT NOT NULL DEFAULT 'none';
+        ALTER TABLE debts ADD COLUMN installment_amount INTEGER NULL;
+      `);
+    },
+  },
 ];
 
 /**

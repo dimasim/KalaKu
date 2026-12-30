@@ -23,6 +23,7 @@ import type {
   DashboardJobOverview,
   DashboardPinnedNote,
 } from '@/types/dashboard';
+import type { DebtPaymentCycle } from '@/types/debt';
 import type { JobStatus } from '@/types/job';
 import type { BillingCycle } from '@/types/subscription';
 import { todayISODate, toISODate } from '@/utils/date';
@@ -78,6 +79,11 @@ const BILLING_CYCLE_LABELS: Record<BillingCycle, string> = {
   weekly: 'Mingguan',
   monthly: 'Bulanan',
   yearly: 'Tahunan',
+};
+
+const DEBT_CYCLE_LABELS: Record<Exclude<DebtPaymentCycle, 'none'>, string> = {
+  weekly: 'Mingguan',
+  monthly: 'Bulanan',
 };
 
 function parseLocalISODate(isoDate: string): Date {
@@ -241,13 +247,24 @@ export async function loadDashboardData(
     const { badgeLabel, badgeVariant, urgencyScore } =
       buildDueBadgeAndScore(daysUntilDue);
     const kindLabel = debt.type === 'debt' ? 'Utang' : 'Piutang';
+    const cycleSuffix =
+      debt.payment_cycle && debt.payment_cycle !== 'none'
+        ? ` (${DEBT_CYCLE_LABELS[debt.payment_cycle]})`
+        : '';
+    const dueAmount =
+      debt.payment_cycle &&
+      debt.payment_cycle !== 'none' &&
+      debt.installment_amount !== null &&
+      debt.installment_amount > 0
+        ? Math.min(debt.installment_amount, debt.remaining_amount)
+        : debt.remaining_amount;
 
     allAttentionItems.push({
       id: `debt-${debt.id}`,
       kind: 'debt',
       title: debt.party_name,
-      subtitle: `${kindLabel} • Jatuh tempo ${formatShortIndonesianDate(debt.due_date)}`,
-      amount: debt.remaining_amount,
+      subtitle: `${kindLabel}${cycleSuffix} • Jatuh tempo ${formatShortIndonesianDate(debt.due_date)}`,
+      amount: dueAmount,
       badgeLabel,
       badgeVariant,
       urgencyScore,
