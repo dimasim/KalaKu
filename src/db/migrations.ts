@@ -89,6 +89,29 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: 'create_wishlists',
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS wishlists (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          estimated_price INTEGER NOT NULL DEFAULT 0,
+          product_url TEXT NULL,
+          priority TEXT NOT NULL DEFAULT 'medium',
+          cooldown_until TEXT NULL,
+          status TEXT NOT NULL DEFAULT 'waiting',
+          note TEXT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_wishlists_status ON wishlists(status);
+        CREATE INDEX IF NOT EXISTS idx_wishlists_priority ON wishlists(priority);
+      `);
+    },
+  },
 ];
 
 /**

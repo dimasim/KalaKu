@@ -114,7 +114,7 @@ Semua fitur finansial pribadi dikelompokkan dalam satu modul agar rapi dan mudah
 - [ ] **Step 9 — Quick Expense: ringkasan:** total harian/bulanan per kategori + pemilih bulan.
 - [ ] **Step 10 — Subscriptions: CRUD:** migrasi `subscriptions`, list urut jatuh tempo terdekat, form, toggle aktif/nonaktif, aksi "Sudah Bayar" yang memajukan `next_due_date` sesuai siklus.
 - [x] **Step 11 — Subscriptions: notifikasi (opsional):** `expo-notifications` lokal H-x sebelum jatuh tempo; jadwal ulang saat data berubah.
-- [ ] **Step 12 — Wishlist: CRUD:** migrasi `wishlists`, list + filter prioritas/status, form (harga, link, prioritas, catatan). *(Dikerjakan sebelum Sinking Funds karena `sinking_funds.wishlist_id` mereferensikan `wishlists`.)*
+- [x] **Step 12 — Wishlist: CRUD:** migrasi `wishlists`, list + filter prioritas/status, form (harga, link, prioritas, catatan). *(Dikerjakan sebelum Sinking Funds karena `sinking_funds.wishlist_id` mereferensikan `wishlists`.)*
 - [ ] **Step 13 — Wishlist: Impulsive Cooler:** pilihan masa tunggu 24/48/72 jam, countdown di kartu, auto-transisi `waiting` → `ready`, tombol beli hanya aktif saat `ready`.
 - [ ] **Step 14 — Sinking Funds: CRUD:** migrasi `sinking_funds` + `sinking_fund_transactions`, list dengan progress bar, form target (opsional tautkan ke wishlist).
 - [ ] **Step 15 — Sinking Funds: transaksi:** detail + riwayat setor/tarik, `current_amount` ter-update dalam satu transaksi DB, validasi saldo tidak minus.
