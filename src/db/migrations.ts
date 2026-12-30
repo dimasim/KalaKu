@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 export interface Migration {
   version: number;
   name: string;
+  tables?: readonly string[];
   up: (db: SQLiteDatabase) => Promise<void>;
 }
 
@@ -14,6 +15,7 @@ export const migrations: Migration[] = [
   {
     version: 1,
     name: 'create_debts_and_debt_payments',
+    tables: ['debts', 'debt_payments'],
     up: async (db) => {
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS debts (
@@ -49,6 +51,7 @@ export const migrations: Migration[] = [
   {
     version: 2,
     name: 'create_expenses',
+    tables: ['expenses'],
     up: async (db) => {
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS expenses (
@@ -68,6 +71,7 @@ export const migrations: Migration[] = [
   {
     version: 3,
     name: 'create_subscriptions',
+    tables: ['subscriptions'],
     up: async (db) => {
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS subscriptions (
@@ -92,6 +96,7 @@ export const migrations: Migration[] = [
   {
     version: 4,
     name: 'create_wishlists',
+    tables: ['wishlists'],
     up: async (db) => {
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS wishlists (
@@ -115,6 +120,7 @@ export const migrations: Migration[] = [
   {
     version: 5,
     name: 'create_sinking_funds_and_transactions',
+    tables: ['sinking_funds', 'sinking_fund_transactions'],
     up: async (db) => {
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS sinking_funds (
@@ -145,6 +151,7 @@ export const migrations: Migration[] = [
   {
     version: 6,
     name: 'add_sinking_fund_sources',
+    tables: ['sinking_fund_sources'],
     up: async (db) => {
       await db.execAsync(`
         ALTER TABLE sinking_fund_transactions ADD COLUMN source TEXT NULL;
@@ -181,6 +188,34 @@ export const migrations: Migration[] = [
     },
   },
 ];
+
+/**
+ * Mengembalikan daftar unik nama tabel yang didefinisikan pada daftar migrasi
+ * sesuai urutan registrasi migrasi.
+ */
+export function getMigrationTables(): string[] {
+  const seen = new Set<string>();
+  const tables: string[] = [];
+
+  const sorted = [...migrations].sort((a, b) => a.version - b.version);
+  for (const migration of sorted) {
+    for (const table of migration.tables ?? []) {
+      if (!seen.has(table)) {
+        seen.add(table);
+        tables.push(table);
+      }
+    }
+  }
+
+  return tables;
+}
+
+/**
+ * Mengembalikan versi skema terbaru dari daftar migrasi.
+ */
+export function getLatestSchemaVersion(): number {
+  return migrations.reduce((max, m) => Math.max(max, m.version), 0);
+}
 
 /**
  * Menjalankan migrasi yang belum diterapkan berdasarkan `PRAGMA user_version`.

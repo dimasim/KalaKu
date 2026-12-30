@@ -1,3 +1,4 @@
+export { BackupRestoreCard } from './backup-restore-card';
 export { Badge, type BadgeProps, type BadgeVariant } from './badge';
 export { Card, type CardProps } from './card';
 export {
