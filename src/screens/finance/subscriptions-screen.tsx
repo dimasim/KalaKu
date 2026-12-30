@@ -31,6 +31,7 @@ import {
   toggleSubscriptionActive,
   updateSubscription,
 } from '@/db/repositories/subscription-repository';
+import { rescheduleSubscriptionNotifications } from '@/services/subscription-notifications';
 import { colors, radius, spacing } from '@/theme';
 import {
   BILLING_CYCLES,
@@ -175,6 +176,7 @@ export function SubscriptionsScreen() {
       }
       setModalVisible(false);
       await loadItems();
+      void rescheduleSubscriptionNotifications(db);
     } catch {
       Alert.alert('Gagal', 'Tidak dapat menyimpan langganan. Coba lagi.');
     } finally {
@@ -185,11 +187,13 @@ export function SubscriptionsScreen() {
   const handleToggleActive = async (sub: Subscription, value: boolean) => {
     await toggleSubscriptionActive(db, sub.id, value);
     await loadItems();
+    void rescheduleSubscriptionNotifications(db);
   };
 
   const handleMarkPaid = async (sub: Subscription) => {
     const updated = await markSubscriptionPaid(db, sub.id);
     await loadItems();
+    void rescheduleSubscriptionNotifications(db);
     Alert.alert(
       'Sudah Bayar',
       `Jatuh tempo ${sub.name} dimajukan ke ${updated.next_due_date}.`
@@ -208,6 +212,7 @@ export function SubscriptionsScreen() {
           onPress: async () => {
             await deleteSubscription(db, sub.id);
             await loadItems();
+            void rescheduleSubscriptionNotifications(db);
           },
         },
       ]
