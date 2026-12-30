@@ -8,11 +8,14 @@
 ## Code Conventions
 - Always use strict TypeScript types; avoid `any`.
 - Use UUID strings for primary keys and ISO-8601 strings (`YYYY-MM-DD` or full timestamp) for dates.
-- Store currency values (`amount`, `estimated_price`) as integer Rupiah (`INTEGER`), formatted only in the UI layer.
+- Store currency values (`amount`, `estimated_price`, `target_amount`, `current_amount`, `cost`) as integer Rupiah (`INTEGER`), formatted only in the UI layer.
 - Use parameterized SQL queries (`?` placeholders) exclusively to prevent SQL errors/injection.
 - Keep components small, mobile-first, responsive, and easy to tap with one hand.
 - Validate all form inputs before writing to SQLite.
 
 ## Scope Discipline
 - Do not add file converter features, Docker configs, or external API dependencies.
-- Keep MVP focused on: `Job Tracker`, `Debt Tracker`, `Wishlist & Impulsive Cooler`, and `JSON Export/Import`.
+- Keep scope focused on personal offline utilities:
+  - **Keuangan Pribadi:** `Debt Tracker`, `Quick Expense`, `Subscriptions`, `Sinking Funds`, `Wishlist & Impulsive Cooler`.
+  - **Karier & Harian:** `Job Tracker`, `Habit Tracker`, `Servis & Perawatan (Oli Motor)`, `Quick Notes`, `Dashboard ("Hari Ini", konsep TBD)`.
+  - **Data Safety:** `JSON Export/Import`.

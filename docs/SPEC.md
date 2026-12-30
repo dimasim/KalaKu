@@ -77,13 +77,128 @@ Index: `idx_jobs_status (status)`, `idx_jobs_created_at (created_at)`.
 
 Index: `idx_wishlists_status (status)`, `idx_wishlists_priority (priority)`.
 
+### 2.5. `expenses` (Quick Expense)
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `amount` | `INTEGER` | `NOT NULL` | Nominal dalam rupiah |
+| `category` | `TEXT` | `NOT NULL` | Kategori (makan, transport, dll.) |
+| `spent_at` | `TEXT` | `NOT NULL` | ISO date `YYYY-MM-DD` |
+| `note` | `TEXT` | `NULL` | Catatan singkat opsional |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+Index: `idx_expenses_spent_at (spent_at)`, `idx_expenses_category (category)`.
+
+### 2.6. `subscriptions` (Subscription & Tagihan Rutin)
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `name` | `TEXT` | `NOT NULL` | Nama layanan / tagihan |
+| `amount` | `INTEGER` | `NOT NULL` | Nominal dalam rupiah |
+| `billing_cycle` | `TEXT` | `NOT NULL` | `monthly` / `yearly` / `custom` |
+| `next_due_date` | `TEXT` | `NOT NULL` | ISO date `YYYY-MM-DD` |
+| `is_active` | `INTEGER` | `NOT NULL DEFAULT 1` | `1` aktif, `0` nonaktif |
+| `note` | `TEXT` | `NULL` | Catatan |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+| `updated_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+Index: `idx_subscriptions_due_date (next_due_date)`, `idx_subscriptions_active (is_active)`.
+
+### 2.7. `sinking_funds` & `sinking_fund_transactions`
+**`sinking_funds`**
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `name` | `TEXT` | `NOT NULL` | Nama target tabungan |
+| `target_amount` | `INTEGER` | `NOT NULL` | Target nominal (rupiah) |
+| `current_amount` | `INTEGER` | `NOT NULL DEFAULT 0` | Saldo terkumpul saat ini |
+| `target_date` | `TEXT` | `NULL` | ISO date target opsional |
+| `wishlist_id` | `TEXT` | `NULL REFERENCES wishlists(id) ON DELETE SET NULL` | Relasi opsional ke `wishlists` |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+| `updated_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+**`sinking_fund_transactions`**
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `fund_id` | `TEXT` | `NOT NULL REFERENCES sinking_funds(id) ON DELETE CASCADE` | Relasi ke `sinking_funds` |
+| `amount` | `INTEGER` | `NOT NULL` | Nominal transaksi |
+| `type` | `TEXT` | `NOT NULL` | `deposit` / `withdraw` |
+| `transacted_at` | `TEXT` | `NOT NULL` | ISO date `YYYY-MM-DD` |
+| `note` | `TEXT` | `NULL` | Catatan |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+Index: `idx_sf_tx_fund_id (fund_id)`.
+
+### 2.8. `habits` & `habit_logs`
+**`habits`**
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `name` | `TEXT` | `NOT NULL` | Nama kebiasaan |
+| `frequency` | `TEXT` | `NOT NULL DEFAULT 'daily'` | `daily` / `weekly` |
+| `is_archived` | `INTEGER` | `NOT NULL DEFAULT 0` | `0` aktif, `1` arsip |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+| `updated_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+**`habit_logs`**
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `habit_id` | `TEXT` | `NOT NULL REFERENCES habits(id) ON DELETE CASCADE` | Relasi ke `habits` |
+| `completed_date` | `TEXT` | `NOT NULL` | ISO date `YYYY-MM-DD` |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+Index: `idx_habit_logs_unique (habit_id, completed_date) UNIQUE`.
+
+### 2.9. `maintenance_items` & `maintenance_logs` (Servis & Ganti Oli Motor)
+**`maintenance_items`**
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `name` | `TEXT` | `NOT NULL` | Nama barang/kendaraan (mis. `Motor Vario - Oli`) |
+| `category` | `TEXT` | `NOT NULL DEFAULT 'vehicle'` | `vehicle` / `home` / `electronics` / `other` |
+| `current_km` | `INTEGER` | `NULL` | Odometer saat ini (opsional) |
+| `last_service_km` | `INTEGER` | `NULL` | KM saat terakhir servis/ganti oli |
+| `interval_km` | `INTEGER` | `NULL` | Interval ganti oli/servis dalam KM (mis. `2000`) |
+| `last_service_date` | `TEXT` | `NULL` | ISO date `YYYY-MM-DD` |
+| `interval_days` | `INTEGER` | `NULL` | Interval hari (opsional, mis. `60`) |
+| `note` | `TEXT` | `NULL` | Catatan (merek oli, bengkel, dll.) |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+| `updated_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+**`maintenance_logs`**
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `item_id` | `TEXT` | `NOT NULL REFERENCES maintenance_items(id) ON DELETE CASCADE` | Relasi ke `maintenance_items` |
+| `service_date` | `TEXT` | `NOT NULL` | ISO date `YYYY-MM-DD` |
+| `odometer_km` | `INTEGER` | `NULL` | KM saat servis dilakukan |
+| `cost` | `INTEGER` | `NULL` | Biaya servis (rupiah, opsional) |
+| `note` | `TEXT` | `NULL` | Detail servis / merek oli |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+Index: `idx_maintenance_logs_item_id (item_id)`.
+
+### 2.10. `notes` (Quick Notes)
+| Column | Type | Constraint | Description |
+|---|---|---|---|
+| `id` | `TEXT` | `PRIMARY KEY` | UUID |
+| `title` | `TEXT` | `NULL` | Judul singkat opsional |
+| `content` | `TEXT` | `NOT NULL` | Isi catatan |
+| `is_pinned` | `INTEGER` | `NOT NULL DEFAULT 0` | `1` disematkan, `0` biasa |
+| `created_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+| `updated_at` | `TEXT` | `NOT NULL` | ISO timestamp |
+
+Index: `idx_notes_pinned_updated (is_pinned, updated_at)`.
+
 ---
 
-## 3. Navigation Structure (Bottom Tabs)
-1. **Home / Overview** — Ringkasan cepat (total utang vs piutang aktif, lamaran aktif, wishlist siap dibeli) + tombol Export/Import JSON.
-2. **Jobs** — Daftar lamaran, search bar, filter chip status, tambah/edit/hapus.
-3. **Debts** — Ringkasan utang vs piutang, filter `All / Utang / Piutang`, riwayat cicilan.
-4. **Wishlist** — Daftar wishlist, countdown timer **Impulsive Cooler**, aksi tandai dibeli/batal setelah timer selesai.
+## 3. Navigation Structure (Draft)
+1. **Home / Dashboard ("Hari Ini")** — *Konsep final menyusul (TBD)*; rencana awal memuat ringkasan lintas fitur + tombol Export/Import JSON.
+2. **Keuangan** — Hub tunggal yang mengelompokkan: `Debts`, `Quick Expense`, `Subscriptions`, `Sinking Funds`, dan `Wishlist`.
+3. **Jobs** — Daftar lamaran, search bar, filter chip status, tambah/edit/hapus.
+4. **Daily** — Hub aktivitas pribadi: `Habit Tracker`, `Servis & Oli Motor`, dan `Quick Notes`.
 
 ---
 
