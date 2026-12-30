@@ -13,10 +13,24 @@ export interface WishlistFilter {
   status?: WishlistStatus;
 }
 
+export async function syncExpiredCooldowns(db: SQLiteDatabase): Promise<void> {
+  const now = nowISO();
+  await db.runAsync(
+    `UPDATE wishlists
+     SET status = 'ready', updated_at = ?
+     WHERE status = 'waiting'
+       AND cooldown_until IS NOT NULL
+       AND cooldown_until <= ?`,
+    [now, now]
+  );
+}
+
 export async function getWishlists(
   db: SQLiteDatabase,
   filter?: WishlistFilter
 ): Promise<Wishlist[]> {
+  await syncExpiredCooldowns(db);
+
   const conditions: string[] = [];
   const params: (string | number)[] = [];
 

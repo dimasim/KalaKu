@@ -66,6 +66,32 @@ const STATUS_META: Record<
   cancelled: { label: 'Dibatalkan', color: colors.textMuted, bg: colors.surfaceMuted },
 };
 
+type CooldownHours = 0 | 24 | 48 | 72;
+
+const COOLDOWN_OPTIONS: { value: CooldownHours; label: string }[] = [
+  { value: 24, label: '24 Jam' },
+  { value: 48, label: '48 Jam' },
+  { value: 72, label: '72 Jam' },
+  { value: 0, label: 'Tanpa Tunggu' },
+];
+
+function formatCountdown(cooldownUntil: string | null, nowMs: number): string | null {
+  if (!cooldownUntil) return null;
+  const targetMs = new Date(cooldownUntil).getTime();
+  if (Number.isNaN(targetMs)) return null;
+  const diffMs = targetMs - nowMs;
+  if (diffMs <= 0) return 'Siap Beli';
+
+  const totalMinutes = Math.ceil(diffMs / 60_000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+
+  if (days > 0) return `Sisa ${days}h ${hours}j`;
+  if (hours > 0) return `Sisa ${hours}j ${minutes}m`;
+  return `Sisa ${minutes}m`;
+}
+
 export function WishlistScreen() {
   const db = useSQLiteContext();
 
@@ -81,8 +107,10 @@ export function WishlistScreen() {
   const [productUrl, setProductUrl] = useState('');
   const [priority, setPriority] = useState<WishlistPriority>('medium');
   const [status, setStatus] = useState<WishlistStatus>('waiting');
+  const [cooldownHours, setCooldownHours] = useState<CooldownHours>(24);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadData = useCallback(async () => {
     const data = await getWishlists(db, {
@@ -108,6 +136,23 @@ export function WishlistScreen() {
     };
   }, [db, priorityFilter, statusFilter]);
 
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      const hasExpired = items.some(
+        (item) =>
+          item.status === 'waiting' &&
+          item.cooldown_until !== null &&
+          new Date(item.cooldown_until).getTime() <= current
+      );
+      if (hasExpired) {
+        void loadData();
+      }
+    }, 30_000);
+    return () => clearInterval(interval);
+  }, [items, loadData]);
+
   const openCreateModal = () => {
     setEditingItem(null);
     setName('');
@@ -115,6 +160,7 @@ export function WishlistScreen() {
     setProductUrl('');
     setPriority('medium');
     setStatus('waiting');
+    setCooldownHours(24);
     setNote('');
     setModalVisible(true);
   };
@@ -152,12 +198,17 @@ export function WishlistScreen() {
           note: trimmedNote,
         });
       } else {
+        const cooldownUntil =
+          cooldownHours > 0
+            ? new Date(Date.now() + cooldownHours * 3_600_000).toISOString()
+            : null;
         await createWishlist(db, {
           name: trimmedName,
           estimated_price: estimatedPrice,
           product_url: trimmedUrl,
           priority,
-          status: 'waiting',
+          cooldown_until: cooldownUntil,
+          status: cooldownHours > 0 ? 'waiting' : 'ready',
           note: trimmedNote,
         });
       }
@@ -179,6 +230,23 @@ export function WishlistScreen() {
           style: 'destructive',
           onPress: async () => {
             await deleteWishlist(db, item.id);
+            await loadData();
+          },
+        },
+      ]
+    );
+  };
+
+  const handleMarkPurchased = (item: Wishlist) => {
+    Alert.alert(
+      'Tandai Dibeli',
+      `Tandai "${item.name}" sebagai sudah dibeli?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Ya, Dibeli',
+          onPress: async () => {
+            await updateWishlist(db, item.id, { status: 'purchased' });
             await loadData();
           },
         },
@@ -210,6 +278,10 @@ export function WishlistScreen() {
   const renderItem = ({ item }: { item: Wishlist }) => {
     const priorityMeta = PRIORITY_META[item.priority];
     const statusMeta = STATUS_META[item.status];
+    const countdownText =
+      item.status === 'waiting'
+        ? formatCountdown(item.cooldown_until, nowMs)
+        : null;
 
     return (
       <Card style={styles.itemCard}>
@@ -239,6 +311,19 @@ export function WishlistScreen() {
           </View>
         </Pressable>
 
+        {countdownText ? (
+          <View style={styles.countdownRow}>
+            <Ionicons
+              name="hourglass-outline"
+              size={14}
+              color={colors.warning}
+            />
+            <Text style={styles.countdownText}>
+              Masa tunggu: {countdownText}
+            </Text>
+          </View>
+        ) : null}
+
         {item.note ? (
           <Text style={styles.itemNote} numberOfLines={2}>
             {item.note}
@@ -246,23 +331,46 @@ export function WishlistScreen() {
         ) : null}
 
         <View style={styles.itemFooter}>
-          {item.product_url ? (
-            <Pressable
-              onPress={() => void handleOpenUrl(item.product_url!)}
-              style={styles.linkButton}
-            >
-              <Ionicons
-                name="link-outline"
-                size={14}
-                color={colors.primary}
-              />
-              <Text style={styles.linkText} numberOfLines={1}>
-                Buka Link
-              </Text>
-            </Pressable>
-          ) : (
-            <View />
-          )}
+          <View style={styles.footerLeft}>
+            {item.product_url ? (
+              <Pressable
+                onPress={() => void handleOpenUrl(item.product_url!)}
+                style={styles.linkButton}
+              >
+                <Ionicons
+                  name="link-outline"
+                  size={14}
+                  color={colors.primary}
+                />
+                <Text style={styles.linkText} numberOfLines={1}>
+                  Buka Link
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {item.status === 'ready' ? (
+              <Pressable
+                onPress={() => handleMarkPurchased(item)}
+                style={styles.buyButton}
+              >
+                <Ionicons
+                  name="checkmark-circle-outline"
+                  size={14}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.buyButtonText}>Tandai Dibeli</Text>
+              </Pressable>
+            ) : item.status === 'waiting' ? (
+              <View style={styles.buyButtonDisabled}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={13}
+                  color={colors.textMuted}
+                />
+                <Text style={styles.buyButtonDisabledText}>Beli</Text>
+              </View>
+            ) : null}
+          </View>
 
           <View style={styles.actionRow}>
             <Pressable
@@ -466,7 +574,23 @@ export function WishlistScreen() {
                   ))}
                 </View>
               </>
-            ) : null}
+            ) : (
+              <>
+                <Text style={styles.fieldLabel}>
+                  Masa Tunggu (Impulsive Cooler)
+                </Text>
+                <View style={styles.chipGroup}>
+                  {COOLDOWN_OPTIONS.map((opt) => (
+                    <FilterChip
+                      key={opt.value}
+                      label={opt.label}
+                      selected={cooldownHours === opt.value}
+                      onPress={() => setCooldownHours(opt.value)}
+                    />
+                  ))}
+                </View>
+              </>
+            )}
 
             <Text style={styles.fieldLabel}>Catatan / Alasan Beli</Text>
             <TextInput
@@ -577,6 +701,16 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
+  countdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  countdownText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.warning,
+  },
   itemNote: {
     fontSize: 13,
     color: colors.textSecondary,
@@ -590,6 +724,39 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
+  },
+  footerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  buyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.success,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+  },
+  buyButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  buyButtonDisabled: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+  },
+  buyButtonDisabledText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
   },
   linkButton: {
     flexDirection: 'row',
