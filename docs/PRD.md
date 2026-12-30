@@ -127,7 +127,7 @@ Semua fitur finansial pribadi dikelompokkan dalam satu modul agar rapi dan mudah
 - [ ] **Step 20 — Habit Tracker:** migrasi `habits` + `habit_logs`, CRUD habit, checklist hari ini, hitung streak, arsip habit.
 - [x] **Step 21 — Maintenance: CRUD & status:** migrasi `maintenance_items` + `maintenance_logs`, form item, service hitung status **Aman / Segera / Waktunya Ganti Oli** (berdasarkan KM dan/atau hari).
 - [x] **Step 22 — Maintenance: update KM & riwayat:** input cepat KM saat ini, catat servis (reset KM/tanggal terakhir), riwayat & biaya.
-- [ ] **Step 23 — Quick Notes:** migrasi `notes`, list (pinned di atas), editor autosave (debounce), pin/unpin, hapus.
+- [x] **Step 23 — Quick Notes:** migrasi `notes`, list (pinned di atas), editor autosave (debounce), pin/unpin, hapus.
 
 ### Fase 4 — Tahap 3: Dashboard
 - [ ] **Step 24 — Konsep Dashboard:** rancang layout "Hari Ini" & query yang dibutuhkan, tulis hasilnya ke `docs/SPEC.md` (tanpa coding).

@@ -273,6 +273,25 @@ export const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 11,
+    name: 'create_notes',
+    tables: ['notes'],
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS notes (
+          id TEXT PRIMARY KEY,
+          title TEXT NULL,
+          content TEXT NOT NULL,
+          is_pinned INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_notes_pinned_updated ON notes (is_pinned, updated_at);
+      `);
+    },
+  },
 ];
 
 /**
