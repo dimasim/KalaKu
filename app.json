@@ -40,7 +40,8 @@
           "defaultChannel": "subscriptions",
           "enableRemoteNotifications": false
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true
