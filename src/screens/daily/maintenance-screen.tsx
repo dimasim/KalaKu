@@ -44,7 +44,11 @@ import type {
   MaintenanceStatus,
 } from '@/types/maintenance';
 import { formatRupiah } from '@/utils/currency';
-import { todayISODate } from '@/utils/date';
+import {
+  formatDisplayDate,
+  isValidISODate,
+  todayISODate,
+} from '@/utils/date';
 
 type CategoryFilter = 'all' | MaintenanceCategory;
 
@@ -95,6 +99,8 @@ function getCategoryMeta(category: MaintenanceCategory) {
 export function MaintenanceScreen() {
   const db = useSQLiteContext();
   const [items, setItems] = useState<MaintenanceItemWithStatus[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
 
   // Create/Edit item modal state
@@ -132,8 +138,12 @@ export function MaintenanceScreen() {
   const [historyLogs, setHistoryLogs] = useState<MaintenanceLog[]>([]);
 
   const loadItems = useCallback(async () => {
-    const raw = await listMaintenanceItems(db);
-    setItems(attachMaintenanceStatus(raw));
+    try {
+      const raw = await listMaintenanceItems(db);
+      setItems(attachMaintenanceStatus(raw));
+    } finally {
+      setLoading(false);
+    }
   }, [db]);
 
   useFocusEffect(
@@ -203,6 +213,21 @@ export function MaintenanceScreen() {
       Alert.alert('Validasi', 'Interval hari harus lebih dari 0.');
       return;
     }
+    if (
+      currentKm !== null &&
+      lastServiceKm !== null &&
+      currentKm < lastServiceKm
+    ) {
+      Alert.alert(
+        'Validasi',
+        'Odometer saat ini tidak boleh lebih kecil dari KM servis terakhir.'
+      );
+      return;
+    }
+    if (lastServiceDate && !isValidISODate(lastServiceDate)) {
+      Alert.alert('Validasi', 'Tanggal servis terakhir tidak valid.');
+      return;
+    }
 
     const payload = {
       name: trimmedName,
@@ -215,14 +240,19 @@ export function MaintenanceScreen() {
       note: note.trim() || null,
     };
 
-    if (editingItem) {
-      await updateMaintenanceItem(db, editingItem.id, payload);
-    } else {
-      await createMaintenanceItem(db, payload);
-    }
+    setSubmitting(true);
+    try {
+      if (editingItem) {
+        await updateMaintenanceItem(db, editingItem.id, payload);
+      } else {
+        await createMaintenanceItem(db, payload);
+      }
 
-    setItemModalVisible(false);
-    await loadItems();
+      setItemModalVisible(false);
+      await loadItems();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleDeleteItem = (item: MaintenanceItemWithStatus) => {
@@ -256,9 +286,24 @@ export function MaintenanceScreen() {
       Alert.alert('Validasi', 'Masukkan angka odometer KM yang valid.');
       return;
     }
-    await updateCurrentKm(db, kmTargetItem.id, parsed);
-    setKmModalVisible(false);
-    await loadItems();
+    if (
+      kmTargetItem.last_service_km !== null &&
+      parsed < kmTargetItem.last_service_km
+    ) {
+      Alert.alert(
+        'Validasi',
+        `Odometer saat ini tidak boleh lebih kecil dari KM servis terakhir (${formatKm(kmTargetItem.last_service_km)}).`
+      );
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await updateCurrentKm(db, kmTargetItem.id, parsed);
+      setKmModalVisible(false);
+      await loadItems();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const openRecordServiceModal = (item: MaintenanceItemWithStatus) => {
@@ -274,22 +319,38 @@ export function MaintenanceScreen() {
 
   const handleSaveService = async () => {
     if (!serviceTargetItem) return;
-    if (!serviceDate) {
-      Alert.alert('Validasi', 'Tanggal servis harus diisi.');
+    if (!serviceDate || !isValidISODate(serviceDate)) {
+      Alert.alert('Validasi', 'Tanggal servis harus diisi dengan benar.');
       return;
     }
     const odometerKm = parseOptionalInt(serviceKmText);
+    if (
+      odometerKm !== null &&
+      serviceTargetItem.last_service_km !== null &&
+      odometerKm < serviceTargetItem.last_service_km
+    ) {
+      Alert.alert(
+        'Validasi',
+        `Odometer saat servis tidak boleh lebih kecil dari KM servis sebelumnya (${formatKm(serviceTargetItem.last_service_km)}).`
+      );
+      return;
+    }
 
-    await recordMaintenanceService(db, {
-      item_id: serviceTargetItem.id,
-      service_date: serviceDate,
-      odometer_km: odometerKm,
-      cost: serviceCost > 0 ? serviceCost : null,
-      note: serviceNote.trim() || null,
-    });
+    setSubmitting(true);
+    try {
+      await recordMaintenanceService(db, {
+        item_id: serviceTargetItem.id,
+        service_date: serviceDate,
+        odometer_km: odometerKm,
+        cost: serviceCost > 0 ? serviceCost : null,
+        note: serviceNote.trim() || null,
+      });
 
-    setServiceModalVisible(false);
-    await loadItems();
+      setServiceModalVisible(false);
+      await loadItems();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const openHistoryModal = async (item: MaintenanceItemWithStatus) => {
@@ -303,7 +364,7 @@ export function MaintenanceScreen() {
     if (!historyItem) return;
     Alert.alert(
       'Hapus Riwayat Servis',
-      `Hapus catatan servis tanggal ${log.service_date}?`,
+      `Hapus catatan servis tanggal ${formatDisplayDate(log.service_date)}?`,
       [
         { text: 'Batal', style: 'cancel' },
         {
@@ -313,6 +374,7 @@ export function MaintenanceScreen() {
             await deleteMaintenanceLog(db, log.id);
             const logs = await listMaintenanceLogs(db, historyItem.id);
             setHistoryLogs(logs);
+            await loadItems();
           },
         },
       ]
@@ -381,13 +443,27 @@ export function MaintenanceScreen() {
           ))}
         </ScrollView>
 
-        {displayedItems.length === 0 ? (
+        {loading ? null : displayedItems.length === 0 ? (
           <EmptyState
             icon="construct-outline"
-            title="Belum ada item perawatan"
-            description="Tambahkan motor, mobil, AC, atau perangkat lain untuk memantau jadwal ganti oli dan servis berkala."
-            actionLabel="Tambah Item"
-            onAction={openCreateModal}
+            title={
+              items.length === 0
+                ? 'Belum ada item perawatan'
+                : 'Tidak ada item di kategori ini'
+            }
+            description={
+              items.length === 0
+                ? 'Tambahkan motor, mobil, AC, atau perangkat lain untuk memantau jadwal ganti oli dan servis berkala.'
+                : 'Coba pilih kategori lain atau tampilkan semua item perawatan.'
+            }
+            actionLabel={
+              items.length === 0 ? 'Tambah Item' : 'Tampilkan Semua'
+            }
+            onAction={
+              items.length === 0
+                ? openCreateModal
+                : () => setCategoryFilter('all')
+            }
           />
         ) : (
           <View style={styles.list}>
@@ -474,12 +550,17 @@ export function MaintenanceScreen() {
                     ) : null}
                     {item.last_service_date ? (
                       <Text style={styles.metaText}>
-                        Tgl terakhir: {item.last_service_date}
+                        Tgl terakhir: {formatDisplayDate(item.last_service_date)}
                       </Text>
                     ) : null}
                     {statusInfo.nextServiceKm !== null ? (
                       <Text style={styles.metaText}>
                         Target berikutnya: {formatKm(statusInfo.nextServiceKm)}
+                      </Text>
+                    ) : null}
+                    {statusInfo.nextServiceDate !== null ? (
+                      <Text style={styles.metaText}>
+                        Target tgl: {formatDisplayDate(statusInfo.nextServiceDate)}
                       </Text>
                     ) : null}
                   </View>
@@ -542,7 +623,10 @@ export function MaintenanceScreen() {
         title={editingItem ? 'Edit Item Perawatan' : 'Tambah Item Perawatan'}
         onClose={() => setItemModalVisible(false)}
         onSubmit={handleSaveItem}
-        submitLabel={editingItem ? 'Simpan' : 'Tambah'}
+        submitLabel={
+          submitting ? 'Menyimpan...' : editingItem ? 'Simpan' : 'Tambah'
+        }
+        submitDisabled={submitting}
       >
         <View style={styles.fieldGroup}>
           <Text style={styles.fieldLabel}>Nama Item / Kendaraan *</Text>
@@ -647,7 +731,8 @@ export function MaintenanceScreen() {
         title="Update Odometer (KM)"
         onClose={() => setKmModalVisible(false)}
         onSubmit={handleSaveQuickKm}
-        submitLabel="Simpan KM"
+        submitLabel={submitting ? 'Menyimpan...' : 'Simpan KM'}
+        submitDisabled={submitting}
       >
         {kmTargetItem ? (
           <View style={styles.fieldGroup}>
@@ -679,7 +764,8 @@ export function MaintenanceScreen() {
         title="Catat Servis / Ganti Oli"
         onClose={() => setServiceModalVisible(false)}
         onSubmit={handleSaveService}
-        submitLabel="Simpan Servis"
+        submitLabel={submitting ? 'Menyimpan...' : 'Simpan Servis'}
+        submitDisabled={submitting}
       >
         {serviceTargetItem ? (
           <View style={styles.modalFormBody}>
@@ -751,7 +837,7 @@ export function MaintenanceScreen() {
             historyLogs.map((log) => (
               <View key={log.id} style={styles.logItem}>
                 <View style={styles.logTopRow}>
-                  <Text style={styles.logDate}>{log.service_date}</Text>
+                  <Text style={styles.logDate}>{formatDisplayDate(log.service_date)}</Text>
                   <View style={styles.logRightRow}>
                     {log.cost !== null && log.cost > 0 ? (
                       <Text style={styles.logCost}>

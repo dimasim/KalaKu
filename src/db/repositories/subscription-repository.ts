@@ -5,7 +5,7 @@ import type {
   Subscription,
   UpdateSubscriptionInput,
 } from '../../types/subscription';
-import { generateId, nowISO, todayISODate } from '../../utils';
+import { generateId, nowISO, todayISODate, toISODate } from '../../utils';
 import { createExpense } from './expense-repository';
 
 export interface SubscriptionFilter {
@@ -18,19 +18,28 @@ export function advanceDueDate(isoDate: string, cycle: BillingCycle): string {
   const month = Number(mStr) - 1;
   const day = Number(dStr);
 
-  const date = new Date(year, month, day);
-  if (cycle === 'weekly') {
-    date.setDate(date.getDate() + 7);
-  } else if (cycle === 'monthly') {
-    date.setMonth(date.getMonth() + 1);
-  } else if (cycle === 'yearly') {
-    date.setFullYear(date.getFullYear() + 1);
+  if (Number.isNaN(year) || Number.isNaN(month) || Number.isNaN(day)) {
+    return isoDate;
   }
 
-  const nextY = date.getFullYear();
-  const nextM = String(date.getMonth() + 1).padStart(2, '0');
-  const nextD = String(date.getDate()).padStart(2, '0');
-  return `${nextY}-${nextM}-${nextD}`;
+  if (cycle === 'weekly') {
+    return toISODate(new Date(year, month, day + 7));
+  }
+
+  const targetMonthStart =
+    cycle === 'monthly'
+      ? new Date(year, month + 1, 1)
+      : new Date(year + 1, month, 1);
+  const targetYear = targetMonthStart.getFullYear();
+  const targetMonth = targetMonthStart.getMonth();
+  const maxDayInTargetMonth = new Date(
+    targetYear,
+    targetMonth + 1,
+    0
+  ).getDate();
+  const clampedDay = Math.min(day, maxDayInTargetMonth);
+
+  return toISODate(new Date(targetYear, targetMonth, clampedDay));
 }
 
 export async function getSubscriptions(

@@ -6,7 +6,7 @@ import DateTimePicker, {
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { colors, radius, spacing, typography } from '@/theme';
-import { toISODate } from '@/utils/date';
+import { formatDisplayDate, parseISODateLocal, toISODate } from '@/utils/date';
 
 export interface DatePickerInputProps {
   label?: string;
@@ -14,17 +14,14 @@ export interface DatePickerInputProps {
   onChange: (dateISO: string) => void;
   placeholder?: string;
   optional?: boolean;
+  /** Batas tanggal paling awal yang bisa dipilih (`YYYY-MM-DD`). */
+  minimumDate?: string;
+  /** Batas tanggal paling akhir yang bisa dipilih (`YYYY-MM-DD`). */
+  maximumDate?: string;
 }
 
 function parseISODate(value: string): Date {
-  if (!value) {
-    return new Date();
-  }
-  const parts = value.split('-').map(Number);
-  if (parts.length === 3 && parts.every((n) => !Number.isNaN(n))) {
-    return new Date(parts[0], parts[1] - 1, parts[2]);
-  }
-  return new Date();
+  return parseISODateLocal(value) ?? new Date();
 }
 
 export function DatePickerInput({
@@ -33,6 +30,8 @@ export function DatePickerInput({
   onChange,
   placeholder = 'Pilih tanggal',
   optional = false,
+  minimumDate,
+  maximumDate,
 }: DatePickerInputProps) {
   const [showPicker, setShowPicker] = useState(false);
 
@@ -59,7 +58,7 @@ export function DatePickerInput({
             color={colors.textSecondary}
           />
           <Text style={[styles.valueText, !value && styles.placeholderText]}>
-            {value || placeholder}
+            {value ? formatDisplayDate(value) : placeholder}
           </Text>
         </Pressable>
 
@@ -81,6 +80,12 @@ export function DatePickerInput({
           mode="date"
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           onChange={handleChange}
+          minimumDate={
+            minimumDate ? parseISODateLocal(minimumDate) ?? undefined : undefined
+          }
+          maximumDate={
+            maximumDate ? parseISODateLocal(maximumDate) ?? undefined : undefined
+          }
         />
       ) : null}
     </View>

@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Linking from 'expo-linking';
+import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -29,7 +30,7 @@ import type {
   WishlistPriority,
   WishlistStatus,
 } from '@/types/wishlist';
-import { formatRupiah } from '@/utils';
+import { formatRupiah, isLikelyUrl, normalizeUrl } from '@/utils';
 
 type PriorityFilter = 'all' | WishlistPriority;
 type StatusFilter = 'all' | WishlistStatus;
@@ -96,6 +97,7 @@ export function WishlistScreen() {
   const db = useSQLiteContext();
 
   const [items, setItems] = useState<Wishlist[]>([]);
+  const [loading, setLoading] = useState(true);
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
@@ -113,28 +115,19 @@ export function WishlistScreen() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadData = useCallback(async () => {
-    const data = await getWishlists(db, {
-      priority: priorityFilter === 'all' ? undefined : priorityFilter,
-      status: statusFilter === 'all' ? undefined : statusFilter,
-    });
-    setItems(data);
-  }, [db, priorityFilter, statusFilter]);
+    try {
+      const data = await getWishlists(db);
+      setItems(data);
+    } finally {
+      setLoading(false);
+    }
+  }, [db]);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      const data = await getWishlists(db, {
-        priority: priorityFilter === 'all' ? undefined : priorityFilter,
-        status: statusFilter === 'all' ? undefined : statusFilter,
-      });
-      if (active) {
-        setItems(data);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [db, priorityFilter, statusFilter]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+    }, [loadData])
+  );
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -183,18 +176,34 @@ export function WishlistScreen() {
       return;
     }
 
-    const trimmedUrl = productUrl.trim() || null;
+    const rawUrl = productUrl.trim();
+    if (rawUrl && !isLikelyUrl(rawUrl)) {
+      Alert.alert(
+        'Validasi',
+        'Format link produk tidak valid. Contoh: https://tokopedia.com/...'
+      );
+      return;
+    }
+    const trimmedUrl = rawUrl ? normalizeUrl(rawUrl) : null;
     const trimmedNote = note.trim() || null;
 
     setSubmitting(true);
     try {
       if (editingItem) {
+        const nextCooldownUntil =
+          status === 'waiting'
+            ? editingItem.cooldown_until &&
+              new Date(editingItem.cooldown_until).getTime() > Date.now()
+              ? editingItem.cooldown_until
+              : new Date(Date.now() + 24 * 3_600_000).toISOString()
+            : null;
         await updateWishlist(db, editingItem.id, {
           name: trimmedName,
           estimated_price: estimatedPrice,
           product_url: trimmedUrl,
           priority,
           status,
+          cooldown_until: nextCooldownUntil,
           note: trimmedNote,
         });
       } else {
@@ -255,25 +264,38 @@ export function WishlistScreen() {
   };
 
   const handleOpenUrl = async (url: string) => {
-    const normalized =
-      url.startsWith('http://') || url.startsWith('https://')
-        ? url
-        : `https://${url}`;
-    const supported = await Linking.canOpenURL(normalized);
-    if (supported) {
+    const normalized = normalizeUrl(url);
+    try {
       await Linking.openURL(normalized);
-    } else {
+    } catch {
       Alert.alert('Link Tidak Valid', 'Tidak dapat membuka tautan produk ini.');
     }
   };
 
-  const activeItems = items.filter(
-    (item) => item.status === 'waiting' || item.status === 'ready'
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      if (priorityFilter !== 'all' && item.priority !== priorityFilter) {
+        return false;
+      }
+      if (statusFilter !== 'all' && item.status !== statusFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [items, priorityFilter, statusFilter]);
+
+  const activeItems = useMemo(
+    () =>
+      items.filter(
+        (item) => item.status === 'waiting' || item.status === 'ready'
+      ),
+    [items]
   );
-  const totalEstimated = activeItems.reduce(
-    (sum, item) => sum + item.estimated_price,
-    0
+  const totalEstimated = useMemo(
+    () => activeItems.reduce((sum, item) => sum + item.estimated_price, 0),
+    [activeItems]
   );
+  const hasActiveFilter = statusFilter !== 'all' || priorityFilter !== 'all';
 
   const renderItem = ({ item }: { item: Wishlist }) => {
     const priorityMeta = PRIORITY_META[item.priority];
@@ -462,20 +484,45 @@ export function WishlistScreen() {
       </View>
 
       <FlatList
-        data={items}
+        data={filteredItems}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
         contentContainerStyle={
-          items.length === 0 ? styles.emptyList : styles.listContent
+          filteredItems.length === 0 ? styles.emptyList : styles.listContent
         }
         ListEmptyComponent={
-          <EmptyState
-            icon="gift-outline"
-            title="Wishlist masih kosong"
-            description="Catat barang yang ingin dibeli beserta estimasi harga dan prioritasnya."
-            actionLabel="Tambah Wishlist"
-            onAction={openCreateModal}
-          />
+          loading ? undefined : (
+            <EmptyState
+              icon="gift-outline"
+              title={
+                items.length === 0
+                  ? 'Wishlist masih kosong'
+                  : 'Tidak ada wishlist cocok'
+              }
+              description={
+                items.length === 0
+                  ? 'Catat barang yang ingin dibeli beserta estimasi harga dan prioritasnya.'
+                  : 'Tidak ada item yang sesuai dengan filter status atau prioritas saat ini.'
+              }
+              actionLabel={
+                items.length === 0
+                  ? 'Tambah Wishlist'
+                  : hasActiveFilter
+                    ? 'Reset Filter'
+                    : undefined
+              }
+              onAction={
+                items.length === 0
+                  ? openCreateModal
+                  : hasActiveFilter
+                    ? () => {
+                        setStatusFilter('all');
+                        setPriorityFilter('all');
+                      }
+                    : undefined
+              }
+            />
+          )
         }
       />
 

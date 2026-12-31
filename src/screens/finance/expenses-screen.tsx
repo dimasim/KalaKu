@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -36,32 +37,20 @@ import {
   type Expense,
   type ExpenseCategory,
 } from '@/types/expense';
-import { formatRupiah, todayISODate } from '@/utils';
+import {
+  formatDisplayDate,
+  formatMonthYear,
+  formatRupiah,
+  isValidISODate,
+  todayISODate,
+} from '@/utils';
 
 const CATEGORY_MAP = Object.fromEntries(
   EXPENSE_CATEGORIES.map((c) => [c.value, c])
 ) as Record<ExpenseCategory, (typeof EXPENSE_CATEGORIES)[number]>;
 
-const MONTH_NAMES = [
-  'Januari',
-  'Februari',
-  'Maret',
-  'April',
-  'Mei',
-  'Juni',
-  'Juli',
-  'Agustus',
-  'September',
-  'Oktober',
-  'November',
-  'Desember',
-];
-
 function formatMonthLabel(yearMonth: string): string {
-  const [yearStr, monthStr] = yearMonth.split('-');
-  const monthIdx = Number(monthStr) - 1;
-  const monthName = MONTH_NAMES[monthIdx] ?? monthStr;
-  return `${monthName} ${yearStr}`;
+  return formatMonthYear(yearMonth);
 }
 
 function shiftMonth(yearMonth: string, delta: number): string {
@@ -85,6 +74,7 @@ export function ExpensesScreen() {
     byCategory: [],
   });
   const [filterCategory, setFilterCategory] = useState<ExpenseCategory | 'all'>('all');
+  const [loading, setLoading] = useState(true);
 
   // Quick-entry form state
   const [amount, setAmount] = useState(0);
@@ -97,47 +87,36 @@ export function ExpensesScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const loadExpenses = useCallback(async () => {
-    const [rows, monthSummary, sourceRows] = await Promise.all([
-      getRecentExpenses(db, {
-        category: filterCategory === 'all' ? undefined : filterCategory,
-        month: selectedMonth,
-        limit: 50,
-      }),
-      getExpenseSummaryByMonth(db, selectedMonth, todayISODate()),
-      getPaymentSources(db),
-    ]);
-    setExpenses(rows);
-    setSummary(monthSummary);
-    setSources(sourceRows);
+    try {
+      const [rows, monthSummary, sourceRows] = await Promise.all([
+        getRecentExpenses(db, {
+          category: filterCategory === 'all' ? undefined : filterCategory,
+          month: selectedMonth,
+          limit: 50,
+        }),
+        getExpenseSummaryByMonth(db, selectedMonth, todayISODate()),
+        getPaymentSources(db),
+      ]);
+      setExpenses(rows);
+      setSummary(monthSummary);
+      setSources(sourceRows);
+    } finally {
+      setLoading(false);
+    }
   }, [db, filterCategory, selectedMonth]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.all([
-      getRecentExpenses(db, {
-        category: filterCategory === 'all' ? undefined : filterCategory,
-        month: selectedMonth,
-        limit: 50,
-      }),
-      getExpenseSummaryByMonth(db, selectedMonth, todayISODate()),
-      getPaymentSources(db),
-    ]).then(([rows, monthSummary, sourceRows]) => {
-      if (!cancelled) {
-        setExpenses(rows);
-        setSummary(monthSummary);
-        setSources(sourceRows);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, filterCategory, selectedMonth]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadExpenses();
+    }, [loadExpenses])
+  );
 
   const handleSubmit = async () => {
     if (amount <= 0) {
-      setAmountError('Nominal harus lebih dari Rp 0');
+      setAmountError('Nominal harus lebih dari Rp 0.');
       return;
     }
+    const validSpentAt = isValidISODate(spentAt) ? spentAt : todayISODate();
 
     setAmountError(undefined);
     setSubmitting(true);
@@ -146,7 +125,7 @@ export function ExpensesScreen() {
         amount,
         category,
         source,
-        spent_at: spentAt,
+        spent_at: validSpentAt,
         note: note.trim() || null,
       });
       setAmount(0);
@@ -203,7 +182,7 @@ export function ExpensesScreen() {
               <Text style={styles.itemAmount}>{formatRupiah(item.amount)}</Text>
             </View>
             <View style={styles.itemBottomRow}>
-              <Text style={styles.itemDate}>{item.spent_at}</Text>
+              <Text style={styles.itemDate}>{formatDisplayDate(item.spent_at)}</Text>
               {item.source ? (
                 <Text style={styles.itemDate}>• {item.source}</Text>
               ) : null}
@@ -447,11 +426,29 @@ export function ExpensesScreen() {
           </View>
         }
         ListEmptyComponent={
-          <EmptyState
-            icon="receipt-outline"
-            title="Belum ada pengeluaran"
-            description="Catat pengeluaran pertamamu lewat form di atas."
-          />
+          loading ? undefined : (
+            <EmptyState
+              icon="receipt-outline"
+              title={
+                filterCategory !== 'all'
+                  ? 'Tidak ada pengeluaran di kategori ini'
+                  : 'Belum ada pengeluaran'
+              }
+              description={
+                filterCategory !== 'all'
+                  ? `Belum ada catatan kategori ${CATEGORY_MAP[filterCategory]?.label ?? filterCategory} pada ${formatMonthLabel(selectedMonth)}.`
+                  : `Catat pengeluaran pertamamu di ${formatMonthLabel(selectedMonth)} lewat form di atas.`
+              }
+              actionLabel={
+                filterCategory !== 'all' ? 'Tampilkan Semua' : undefined
+              }
+              onAction={
+                filterCategory !== 'all'
+                  ? () => setFilterCategory('all')
+                  : undefined
+              }
+            />
+          )
         }
       />
     </KeyboardAvoidingView>

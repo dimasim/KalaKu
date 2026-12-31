@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import {
@@ -48,7 +49,11 @@ import {
   type DebtWithSummary,
 } from '@/types/debt';
 import { formatRupiah } from '@/utils/currency';
-import { todayISODate } from '@/utils/date';
+import {
+  formatDisplayDate,
+  isValidISODate,
+  todayISODate,
+} from '@/utils/date';
 
 type TypeFilter = 'all' | DebtType;
 type StatusFilter = 'all' | DebtStatus;
@@ -132,31 +137,11 @@ export function DebtsScreen() {
     }
   }, [db]);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function init() {
-      try {
-        const [data, sourceRows] = await Promise.all([
-          listDebtsWithSummary(db),
-          getPaymentSources(db),
-        ]);
-        if (!cancelled) {
-          setDebts(data);
-          setSources(sourceRows);
-        }
-      } catch (error) {
-        console.error('Failed to load debts:', error);
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-    void init();
-    return () => {
-      cancelled = true;
-    };
-  }, [db]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadDebts();
+    }, [loadDebts])
+  );
 
   const activeSummary = useMemo(() => {
     let totalDebt = 0;
@@ -234,8 +219,28 @@ export function DebtsScreen() {
       setFormError('Nominal harus lebih dari Rp 0.');
       return;
     }
+    if (editingDebt && amount < editingDebt.total_paid) {
+      setFormError(
+        `Total nominal tidak boleh lebih kecil dari jumlah yang sudah dibayar (${formatRupiah(editingDebt.total_paid)}).`
+      );
+      return;
+    }
     const trimmedTxDate = transactionDate.trim() || todayISODate();
+    if (!isValidISODate(trimmedTxDate)) {
+      setFormError('Tanggal transaksi tidak valid.');
+      return;
+    }
     const trimmedDueDate = dueDate.trim() || null;
+    if (trimmedDueDate && !isValidISODate(trimmedDueDate)) {
+      setFormError('Tanggal jatuh tempo tidak valid.');
+      return;
+    }
+    if (trimmedDueDate && trimmedDueDate < trimmedTxDate) {
+      setFormError(
+        'Tanggal jatuh tempo tidak boleh sebelum tanggal transaksi.'
+      );
+      return;
+    }
     if (paymentCycle !== 'none' && !trimmedDueDate) {
       setFormError(
         'Tanggal jatuh tempo wajib diisi untuk siklus cicilan Mingguan atau Bulanan.'
@@ -339,6 +344,12 @@ export function DebtsScreen() {
       setPaymentError('Nominal pembayaran harus lebih dari Rp 0.');
       return;
     }
+    if (paymentAmount > selectedDebt.remaining_amount) {
+      setPaymentError(
+        `Nominal pembayaran melebihi sisa tagihan (${formatRupiah(selectedDebt.remaining_amount)}).`
+      );
+      return;
+    }
 
     setPaymentSubmitting(true);
     setPaymentError(null);
@@ -358,7 +369,7 @@ export function DebtsScreen() {
         setPaymentAmount(getSuggestedDebtPaymentAmount(result.debt));
         if (result.advancedDueDate) {
           setPaymentSuccessInfo(
-            `Cicilan tercatat. Jatuh tempo berikutnya maju ke ${result.advancedDueDate}.`
+            `Cicilan tercatat. Jatuh tempo berikutnya maju ke ${formatDisplayDate(result.advancedDueDate)}.`
           );
         } else if (result.debt.status === 'paid') {
           setPaymentSuccessInfo(
@@ -370,7 +381,9 @@ export function DebtsScreen() {
       await loadDebts();
     } catch (error) {
       console.error('Failed to record payment:', error);
-      setPaymentError('Gagal mencatat pembayaran.');
+      setPaymentError(
+        error instanceof Error ? error.message : 'Gagal mencatat pembayaran.'
+      );
     } finally {
       setPaymentSubmitting(false);
     }
@@ -489,12 +502,14 @@ export function DebtsScreen() {
         </View>
 
         <View style={styles.cardMeta}>
-          <Text style={styles.metaText}>Tanggal: {item.transaction_date}</Text>
+          <Text style={styles.metaText}>
+            Tanggal: {formatDisplayDate(item.transaction_date)}
+          </Text>
           {item.due_date ? (
             <Text style={styles.metaText}>
               {hasCycle && item.status !== 'paid'
-                ? `Jatuh tempo berikutnya: ${item.due_date}`
-                : `Jatuh tempo: ${item.due_date}`}
+                ? `Jatuh tempo berikutnya: ${formatDisplayDate(item.due_date)}`
+                : `Jatuh tempo: ${formatDisplayDate(item.due_date)}`}
             </Text>
           ) : null}
           {item.source ? (
@@ -596,14 +611,27 @@ export function DebtsScreen() {
           loading ? undefined : (
             <EmptyState
               icon="swap-horizontal-outline"
-              title="Belum ada catatan"
+              title={
+                debts.length === 0
+                  ? 'Belum ada catatan'
+                  : 'Tidak ada catatan cocok'
+              }
               description={
                 debts.length === 0
                   ? 'Catat utang atau piutang pertamamu di sini.'
-                  : 'Tidak ada catatan yang cocok dengan filter.'
+                  : 'Tidak ada catatan yang cocok dengan filter tipe atau status saat ini.'
               }
-              actionLabel={debts.length === 0 ? 'Tambah Catatan' : undefined}
-              onAction={debts.length === 0 ? openCreateModal : undefined}
+              actionLabel={
+                debts.length === 0 ? 'Tambah Catatan' : 'Reset Filter'
+              }
+              onAction={
+                debts.length === 0
+                  ? openCreateModal
+                  : () => {
+                      setTypeFilter('all');
+                      setStatusFilter('all');
+                    }
+              }
             />
           )
         }
@@ -759,6 +787,7 @@ export function DebtsScreen() {
             onChange={setDueDate}
             placeholder="Pilih tanggal jatuh tempo"
             optional={paymentCycle === 'none'}
+            minimumDate={transactionDate || undefined}
           />
           {paymentCycle !== 'none' ? (
             <Text style={styles.helperText}>
@@ -848,7 +877,7 @@ export function DebtsScreen() {
                         Jatuh Tempo Berikutnya
                       </Text>
                       <Text style={styles.paymentSummaryMeta}>
-                        {selectedDebt.due_date}
+                        {formatDisplayDate(selectedDebt.due_date)}
                       </Text>
                     </View>
                   ) : null}
@@ -931,7 +960,7 @@ export function DebtsScreen() {
                         {formatRupiah(p.amount)}
                       </Text>
                       <Text style={styles.paymentLogDate}>
-                        {p.paid_at}
+                        {formatDisplayDate(p.paid_at)}
                         {p.source ? ` · ${p.source}` : ''}
                       </Text>
                       {p.note ? (

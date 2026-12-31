@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -40,7 +41,13 @@ import {
   type BillingCycle,
   type Subscription,
 } from '@/types/subscription';
-import { formatRupiah, todayISODate } from '@/utils';
+import {
+  diffISODays,
+  formatDisplayDate,
+  formatRupiah,
+  isValidISODate,
+  todayISODate,
+} from '@/utils';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
 
@@ -66,14 +73,11 @@ function getDueBadge(dueDate: string, isActive: boolean): {
     return { text: 'Jatuh tempo hari ini', color: colors.warning };
   }
 
-  const diffMs =
-    new Date(`${dueDate}T00:00:00`).getTime() -
-    new Date(`${today}T00:00:00`).getTime();
-  const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  const diffDays = diffISODays(today, dueDate) ?? 0;
   if (diffDays <= 3) {
     return { text: `H-${diffDays}`, color: colors.warning };
   }
-  return { text: dueDate, color: colors.textSecondary };
+  return { text: formatDisplayDate(dueDate), color: colors.textSecondary };
 }
 
 export function SubscriptionsScreen() {
@@ -82,6 +86,7 @@ export function SubscriptionsScreen() {
   const [items, setItems] = useState<Subscription[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [loading, setLoading] = useState(true);
 
   // Form modal state
   const [modalVisible, setModalVisible] = useState(false);
@@ -97,33 +102,25 @@ export function SubscriptionsScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const loadItems = useCallback(async () => {
-    const isActive =
-      filter === 'all' ? undefined : filter === 'active';
-    const [rows, sourceRows] = await Promise.all([
-      getSubscriptions(db, { isActive }),
-      getPaymentSources(db),
-    ]);
-    setItems(rows);
-    setSources(sourceRows);
+    try {
+      const isActive =
+        filter === 'all' ? undefined : filter === 'active';
+      const [rows, sourceRows] = await Promise.all([
+        getSubscriptions(db, { isActive }),
+        getPaymentSources(db),
+      ]);
+      setItems(rows);
+      setSources(sourceRows);
+    } finally {
+      setLoading(false);
+    }
   }, [db, filter]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const isActive =
-      filter === 'all' ? undefined : filter === 'active';
-    void Promise.all([
-      getSubscriptions(db, { isActive }),
-      getPaymentSources(db),
-    ]).then(([rows, sourceRows]) => {
-      if (!cancelled) {
-        setItems(rows);
-        setSources(sourceRows);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, filter]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadItems();
+    }, [loadItems])
+  );
 
   const openCreateModal = () => {
     setEditing(null);
@@ -154,18 +151,22 @@ export function SubscriptionsScreen() {
   const handleSave = async () => {
     let valid = true;
     if (!name.trim()) {
-      setNameError('Nama langganan wajib diisi');
+      setNameError('Nama langganan wajib diisi.');
       valid = false;
     } else {
       setNameError(undefined);
     }
 
     if (amount <= 0) {
-      setAmountError('Nominal harus lebih dari Rp 0');
+      setAmountError('Nominal harus lebih dari Rp 0.');
       valid = false;
     } else {
       setAmountError(undefined);
     }
+
+    const validDueDate = isValidISODate(nextDueDate)
+      ? nextDueDate
+      : todayISODate();
 
     if (!valid) return;
 
@@ -177,7 +178,7 @@ export function SubscriptionsScreen() {
           amount,
           billing_cycle: cycle,
           source,
-          next_due_date: nextDueDate,
+          next_due_date: validDueDate,
           note: note.trim() || null,
         });
       } else {
@@ -186,7 +187,7 @@ export function SubscriptionsScreen() {
           amount,
           billing_cycle: cycle,
           source,
-          next_due_date: nextDueDate,
+          next_due_date: validDueDate,
           note: note.trim() || null,
         });
       }
@@ -220,7 +221,7 @@ export function SubscriptionsScreen() {
             void rescheduleSubscriptionNotifications(db);
             Alert.alert(
               'Sudah Bayar',
-              `Jatuh tempo ${sub.name} dimajukan ke ${updated.next_due_date} dan dicatat ke pengeluaran.`
+              `Jatuh tempo ${sub.name} dimajukan ke ${formatDisplayDate(updated.next_due_date)} dan dicatat ke pengeluaran.`
             );
           },
         },
@@ -389,13 +390,33 @@ export function SubscriptionsScreen() {
         data={items}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={
+          items.length === 0 ? styles.emptyListContent : styles.listContent
+        }
         ListEmptyComponent={
-          <EmptyState
-            icon="repeat-outline"
-            title="Belum ada langganan"
-            description="Tambahkan tagihan rutin seperti internet, streaming, atau listrik."
-          />
+          loading ? undefined : (
+            <EmptyState
+              icon="repeat-outline"
+              title={
+                filter === 'all'
+                  ? 'Belum ada langganan'
+                  : filter === 'active'
+                    ? 'Tidak ada langganan aktif'
+                    : 'Tidak ada langganan nonaktif'
+              }
+              description={
+                filter === 'all'
+                  ? 'Tambahkan tagihan rutin seperti internet, streaming, kost, atau listrik.'
+                  : 'Coba tampilkan semua status atau tambahkan langganan baru.'
+              }
+              actionLabel={
+                filter === 'all' ? 'Tambah Langganan' : 'Tampilkan Semua'
+              }
+              onAction={
+                filter === 'all' ? openCreateModal : () => setFilter('all')
+              }
+            />
+          )
         }
       />
 
@@ -566,6 +587,11 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xs,
     paddingBottom: spacing.xxl,
     gap: spacing.sm,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: spacing.md,
   },
   card: {
     padding: spacing.md,

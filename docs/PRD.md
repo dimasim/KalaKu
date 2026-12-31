@@ -134,5 +134,5 @@ Semua fitur finansial pribadi dikelompokkan dalam satu modul agar rapi dan mudah
 - [x] **Step 25 — Bangun Dashboard:** implementasi layar Home sesuai konsep Step 24 + akses Export/Import.
 
 ### Fase 5 — Rilis
-- [ ] **Step 26 — QA & polish:** cek empty state, validasi form, konsistensi format Rupiah/tanggal, uji backup→restore dengan data semua modul.
+- [x] **Step 26 — QA & polish:** cek empty state, validasi form, konsistensi format Rupiah/tanggal, uji backup→restore dengan data semua modul.
 - [ ] **Step 27 — Build APK:** setup `eas.json` profil `preview` (APK), konfigurasi `app.json` (nama, ikon, package), jalankan **EAS Build**.

@@ -22,6 +22,7 @@ import {
 } from '@/services/backup-service';
 import { colors, radius, spacing, typography } from '@/theme';
 import type { DatabaseBackupStats, ParsedBackupPreview } from '@/types/backup';
+import { formatDisplayDateTime } from '@/utils/date';
 
 const TABLE_LABELS: Record<string, string> = {
   debts: 'Utang & Piutang',
@@ -45,18 +46,7 @@ function getTableLabel(tableName: string): string {
 }
 
 function formatReadableDateTime(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) {
-    return isoString;
-  }
-
-  return date.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDisplayDateTime(isoString);
 }
 
 interface FeedbackMessage {

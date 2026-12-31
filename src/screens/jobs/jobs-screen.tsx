@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Linking from 'expo-linking';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import {
   Alert,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,6 +31,12 @@ import {
 } from '@/db/repositories/job-repository';
 import { colors, radius, spacing, typography } from '@/theme';
 import type { Job, JobStatus, JobWorkMode } from '@/types/job';
+import {
+  formatDisplayDate,
+  isLikelyUrl,
+  isValidISODate,
+  normalizeUrl,
+} from '@/utils';
 
 const STATUS_OPTIONS: { value: JobStatus; label: string; variant: BadgeVariant }[] = [
   { value: 'saved', label: 'Saved', variant: 'neutral' },
@@ -144,13 +150,27 @@ export function JobsScreen() {
       return;
     }
 
+    const rawUrl = platformUrl.trim();
+    if (rawUrl && !isLikelyUrl(rawUrl)) {
+      Alert.alert(
+        'Validasi',
+        'Format link loker tidak valid. Contoh: https://linkedin.com/jobs/...'
+      );
+      return;
+    }
+    const normalizedUrl = rawUrl ? normalizeUrl(rawUrl) : null;
+    if (appliedDate && !isValidISODate(appliedDate)) {
+      Alert.alert('Validasi', 'Tanggal apply tidak valid.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (editingJob) {
         await updateJob(db, editingJob.id, {
           company,
           position,
-          platform_url: platformUrl || null,
+          platform_url: normalizedUrl,
           work_mode: workMode,
           location: location || null,
           status,
@@ -161,7 +181,7 @@ export function JobsScreen() {
         await createJob(db, {
           company,
           position,
-          platform_url: platformUrl || null,
+          platform_url: normalizedUrl,
           work_mode: workMode,
           location: location || null,
           status,
@@ -220,11 +240,10 @@ export function JobsScreen() {
   };
 
   const handleOpenLink = async (url: string) => {
-    const normalized = url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`;
-    const supported = await Linking.canOpenURL(normalized);
-    if (supported) {
+    const normalized = normalizeUrl(url);
+    try {
       await Linking.openURL(normalized);
-    } else {
+    } catch {
       Alert.alert('Link tidak valid', 'Tidak dapat membuka URL loker tersebut.');
     }
   };
@@ -294,10 +313,17 @@ export function JobsScreen() {
                 : 'Catat lowongan yang kamu simpan atau lamar agar progresnya mudah dipantau.'
             }
             actionLabel={
-              searchQuery.trim() || statusFilter !== 'all' ? undefined : 'Tambah Lamaran'
+              searchQuery.trim() || statusFilter !== 'all'
+                ? 'Reset Filter'
+                : 'Tambah Lamaran'
             }
             onAction={
-              searchQuery.trim() || statusFilter !== 'all' ? undefined : openCreateModal
+              searchQuery.trim() || statusFilter !== 'all'
+                ? () => {
+                    setSearchQuery('');
+                    setStatusFilter('all');
+                  }
+                : openCreateModal
             }
           />
         ) : (
@@ -326,7 +352,7 @@ export function JobsScreen() {
                   {job.applied_date ? (
                     <View style={styles.metaItem}>
                       <Ionicons name="calendar-outline" size={14} color={colors.textSecondary} />
-                      <Text style={styles.metaText}>{job.applied_date}</Text>
+                      <Text style={styles.metaText}>{formatDisplayDate(job.applied_date)}</Text>
                     </View>
                   ) : null}
                 </View>
@@ -444,6 +470,7 @@ export function JobsScreen() {
           value={appliedDate}
           onChange={setAppliedDate}
           placeholder="Pilih tanggal apply (opsional)"
+          optional
         />
 
         <View style={styles.field}>

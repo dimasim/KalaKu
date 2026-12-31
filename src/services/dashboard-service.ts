@@ -26,7 +26,13 @@ import type {
 import type { DebtPaymentCycle } from '@/types/debt';
 import type { JobStatus } from '@/types/job';
 import type { BillingCycle } from '@/types/subscription';
-import { todayISODate, toISODate } from '@/utils/date';
+import {
+  formatFullDate,
+  formatMonthYear,
+  formatShortDate,
+  todayISODate,
+  toISODate,
+} from '@/utils/date';
 
 const MAX_ATTENTION_ITEMS = 6;
 const MAX_HABIT_ITEMS = 5;
@@ -34,46 +40,6 @@ const MAX_READY_WISHLIST_ITEMS = 3;
 const MAX_PINNED_NOTES = 3;
 const ATTENTION_HORIZON_DAYS = 7;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-const DAY_NAMES_ID = [
-  'Minggu',
-  'Senin',
-  'Selasa',
-  'Rabu',
-  'Kamis',
-  'Jumat',
-  'Sabtu',
-] as const;
-
-const SHORT_MONTH_NAMES_ID = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
-] as const;
-
-const FULL_MONTH_NAMES_ID = [
-  'Januari',
-  'Februari',
-  'Maret',
-  'April',
-  'Mei',
-  'Juni',
-  'Juli',
-  'Agustus',
-  'September',
-  'Oktober',
-  'November',
-  'Desember',
-] as const;
 
 const BILLING_CYCLE_LABELS: Record<BillingCycle, string> = {
   weekly: 'Mingguan',
@@ -114,27 +80,16 @@ export function getTimeGreeting(now: Date = new Date()): string {
 export function formatFullIndonesianDate(
   isoDate: string = todayISODate()
 ): string {
-  const date = parseLocalISODate(isoDate);
-  const dayName = DAY_NAMES_ID[date.getDay()] ?? '';
-  const day = date.getDate();
-  const monthName = SHORT_MONTH_NAMES_ID[date.getMonth()] ?? '';
-  const year = date.getFullYear();
-  return `${dayName}, ${day} ${monthName} ${year}`;
+  return formatFullDate(isoDate);
 }
 
 export function formatShortIndonesianDate(isoDate: string): string {
-  const date = parseLocalISODate(isoDate);
-  const day = date.getDate();
-  const monthName = SHORT_MONTH_NAMES_ID[date.getMonth()] ?? '';
-  return `${day} ${monthName}`;
+  return formatShortDate(isoDate);
 }
 
 export function formatMonthYearIndonesian(isoDate: string): string {
-  const date = parseLocalISODate(isoDate);
-  const monthName = FULL_MONTH_NAMES_ID[date.getMonth()] ?? '';
-  return `${monthName} ${date.getFullYear()}`;
+  return formatMonthYear(isoDate);
 }
-
 export function getPinnedNotePreview(
   note: DashboardPinnedNote,
   maxLength = 80

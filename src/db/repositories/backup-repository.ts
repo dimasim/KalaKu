@@ -6,10 +6,27 @@ import type {
   BackupTableSummary,
   DatabaseBackupStats,
   KalaKuBackupPayload,
+  ParsedBackupPreview,
   RestoreBackupResult,
+  SQLiteCellValue,
 } from '../../types/backup';
 
 const SQL_IDENTIFIER_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const SEEDED_TABLES = new Set(['sinking_fund_sources']);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidSQLiteCellValue(value: unknown): value is SQLiteCellValue {
+  if (value === null || typeof value === 'string') {
+    return true;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+  return false;
+}
 
 function assertValidIdentifier(identifier: string): string {
   if (!SQL_IDENTIFIER_REGEX.test(identifier)) {
@@ -243,6 +260,165 @@ export async function readAllTablesForBackup(db: SQLiteDatabase): Promise<{
 }
 
 /**
+ * Memvalidasi isi string JSON backup terhadap skema database saat ini
+ * sebelum ditampilkan ke dialog konfirmasi timpa data.
+ */
+export async function validateBackupPayloadJson(
+  db: SQLiteDatabase,
+  rawJson: string,
+  fileName: string
+): Promise<ParsedBackupPreview> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('File yang dipilih bukan format JSON yang valid.');
+  }
+
+  if (!isPlainObject(parsed)) {
+    throw new Error('Struktur root file backup harus berupa objek JSON.');
+  }
+
+  if (parsed.app !== undefined && parsed.app !== 'KalaKu') {
+    throw new Error('File JSON ini bukan file backup aplikasi KalaKu.');
+  }
+
+  const schemaVersion = parsed.schema_version;
+  if (
+    typeof schemaVersion !== 'number' ||
+    !Number.isInteger(schemaVersion) ||
+    schemaVersion < 1
+  ) {
+    throw new Error(
+      'Field `schema_version` tidak valid atau tidak ditemukan pada file backup.'
+    );
+  }
+
+  const currentSchemaVersion = await getDatabaseSchemaVersion(db);
+  if (schemaVersion > currentSchemaVersion) {
+    throw new Error(
+      `Versi skema backup (v${schemaVersion}) lebih baru dari versi aplikasi saat ini (v${currentSchemaVersion}). Perbarui aplikasi terlebih dahulu.`
+    );
+  }
+
+  const exportedAt = parsed.exported_at;
+  if (typeof exportedAt !== 'string' || exportedAt.trim().length === 0) {
+    throw new Error(
+      'Field `exported_at` tidak valid atau tidak ditemukan pada file backup.'
+    );
+  }
+
+  const rawTables = parsed.tables;
+  if (!isPlainObject(rawTables)) {
+    throw new Error(
+      'Field `tables` tidak valid atau tidak ditemukan pada file backup.'
+    );
+  }
+
+  const knownTables = await getExistingTableNames(db);
+  const knownTableSet = new Set(knownTables);
+  const columnsMap = await getTableColumnsMap(db, knownTables);
+
+  const tableKeys = Object.keys(rawTables);
+  if (tableKeys.length === 0) {
+    throw new Error('File backup tidak memiliki data tabel apa pun.');
+  }
+
+  if (schemaVersion === currentSchemaVersion) {
+    for (const requiredTable of knownTables) {
+      if (!(requiredTable in rawTables)) {
+        throw new Error(
+          `File backup tidak lengkap: tabel "${requiredTable}" tidak ditemukan.`
+        );
+      }
+    }
+  }
+
+  const normalizedTables: BackupTablesMap = {};
+  const tableSummaries: BackupTableSummary[] = [];
+  let totalRows = 0;
+
+  for (const tableName of knownTables) {
+    if (!(tableName in rawTables)) {
+      continue;
+    }
+
+    const rawRows = rawTables[tableName];
+    if (!Array.isArray(rawRows)) {
+      throw new Error(`Data tabel "${tableName}" harus berupa array.`);
+    }
+
+    const validColumns = columnsMap.get(tableName);
+    if (!validColumns) {
+      throw new Error(`Gagal membaca struktur kolom tabel "${tableName}".`);
+    }
+
+    const normalizedRows: BackupRow[] = [];
+
+    for (let index = 0; index < rawRows.length; index += 1) {
+      const item = rawRows[index];
+      if (!isPlainObject(item)) {
+        throw new Error(
+          `Baris ke-${index + 1} pada tabel "${tableName}" harus berupa objek.`
+        );
+      }
+
+      const rowKeys = Object.keys(item);
+      if (rowKeys.length === 0) {
+        throw new Error(
+          `Baris ke-${index + 1} pada tabel "${tableName}" kosong.`
+        );
+      }
+
+      const normalizedRow: BackupRow = {};
+      for (const key of rowKeys) {
+        if (!validColumns.has(key)) {
+          throw new Error(
+            `Kolom "${key}" tidak ditemukan pada tabel "${tableName}".`
+          );
+        }
+
+        const cellValue = item[key];
+        if (!isValidSQLiteCellValue(cellValue)) {
+          throw new Error(
+            `Nilai kolom "${key}" pada tabel "${tableName}" baris ke-${index + 1} tidak valid.`
+          );
+        }
+
+        normalizedRow[key] = cellValue;
+      }
+
+      normalizedRows.push(normalizedRow);
+    }
+
+    normalizedTables[tableName] = normalizedRows;
+    tableSummaries.push({ tableName, rowCount: normalizedRows.length });
+    totalRows += normalizedRows.length;
+  }
+
+  for (const tableName of tableKeys) {
+    if (!knownTableSet.has(tableName)) {
+      throw new Error(
+        `Tabel "${tableName}" tidak dikenal pada skema database saat ini.`
+      );
+    }
+  }
+
+  return {
+    fileName,
+    currentSchemaVersion,
+    totalRows,
+    tableSummaries,
+    payload: {
+      app: 'KalaKu',
+      schema_version: schemaVersion,
+      exported_at: exportedAt,
+      tables: normalizedTables,
+    },
+  };
+}
+
+/**
  * Memulihkan seluruh data dari payload JSON dalam 1 transaksi SQLite.
  * Jika terjadi kegagalan di tengah proses, seluruh perubahan otomatis di-rollback.
  */
@@ -296,13 +472,15 @@ export async function restoreTablesInTransaction(
 
   await db.withTransactionAsync(async () => {
     // Hapus data dari tabel child ke parent agar foreign key tetap terjaga.
-    // Untuk restore dari skema versi lebih lama, tabel baru yang tidak ada di backup tetap dipertahankan (mis. seed default).
+    // Semua tabel data pengguna dibersihkan; tabel seed bawaan (mis. sumber dana)
+    // dipertahankan hanya jika backup berasal dari skema lama yang belum memiliki tabel tersebut.
     const deleteOrder = [...orderedTables].reverse();
     for (const tableName of deleteOrder) {
-      if (
-        payload.schema_version === currentSchemaVersion ||
-        tableName in payload.tables
-      ) {
+      const preserveSeedTable =
+        payload.schema_version < currentSchemaVersion &&
+        SEEDED_TABLES.has(tableName) &&
+        !(tableName in payload.tables);
+      if (!preserveSeedTable) {
         await db.runAsync(`DELETE FROM ${quoteIdentifier(tableName)}`);
       }
     }
@@ -326,6 +504,17 @@ export async function restoreTablesInTransaction(
       }
       restoredRows += rows.length;
       tableSummaries.push({ tableName, rowCount: rows.length });
+    }
+
+    const fkViolations = await db.getAllAsync<{
+      table: string;
+      parent: string;
+    }>('PRAGMA foreign_key_check');
+    if (fkViolations.length > 0) {
+      const first = fkViolations[0];
+      throw new Error(
+        `Integritas relasi data tidak valid pada tabel "${first.table}" -> "${first.parent}".`
+      );
     }
   });
 

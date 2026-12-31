@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import {
@@ -41,7 +42,11 @@ import type {
 } from '@/types/sinking-fund';
 import type { Wishlist } from '@/types/wishlist';
 import { formatRupiah } from '@/utils/currency';
-import { todayISODate } from '@/utils/date';
+import {
+  formatDisplayDate,
+  isValidISODate,
+  todayISODate,
+} from '@/utils/date';
 
 type FundFilter = 'all' | 'active' | 'completed';
 
@@ -100,34 +105,11 @@ export function SinkingFundsScreen() {
     }
   }, [db]);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const [fundRows, wishlistRows, sourceRows] = await Promise.all([
-          getSinkingFunds(db),
-          getWishlists(db),
-          getSinkingFundSources(db),
-        ]);
-        if (!active) return;
-        setFunds(fundRows);
-        setWishlists(wishlistRows.filter((w) => w.status !== 'cancelled'));
-        setSources(sourceRows);
-      } catch (error) {
-        console.error('Gagal memuat sinking funds:', error);
-        if (active) {
-          Alert.alert('Error', 'Gagal memuat data tabungan target.');
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [db]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+    }, [loadData])
+  );
 
   const loadTransactions = useCallback(
     async (fundId: string) => {
@@ -185,7 +167,12 @@ export function SinkingFundsScreen() {
       return;
     }
     if (targetAmount <= 0) {
-      Alert.alert('Validasi', 'Target nominal harus lebih dari 0.');
+      Alert.alert('Validasi', 'Target nominal harus lebih dari Rp 0.');
+      return;
+    }
+    const trimmedTargetDate = targetDate.trim();
+    if (trimmedTargetDate && !isValidISODate(trimmedTargetDate)) {
+      Alert.alert('Validasi', 'Tanggal target tidak valid.');
       return;
     }
 
@@ -194,7 +181,7 @@ export function SinkingFundsScreen() {
       const payload = {
         name: trimmedName,
         target_amount: targetAmount,
-        target_date: targetDate.trim() ? targetDate.trim() : null,
+        target_date: trimmedTargetDate || null,
         wishlist_id: selectedWishlistId,
       };
 
@@ -256,18 +243,28 @@ export function SinkingFundsScreen() {
   const handleAddTransaction = async () => {
     if (!detailFund) return;
     if (txAmount <= 0) {
-      Alert.alert('Validasi', 'Nominal transaksi harus lebih dari 0.');
+      Alert.alert('Validasi', 'Nominal transaksi harus lebih dari Rp 0.');
+      return;
+    }
+    if (txType === 'withdraw' && txAmount > detailFund.current_amount) {
+      Alert.alert(
+        'Validasi',
+        `Saldo tabungan tidak mencukupi (tersedia ${formatRupiah(detailFund.current_amount)}).`
+      );
       return;
     }
 
     setSavingTx(true);
     try {
+      const validTxDate = isValidISODate(txDate.trim())
+        ? txDate.trim()
+        : todayISODate();
       await addSinkingFundTransaction(db, {
         fund_id: detailFund.id,
         amount: txAmount,
         type: txType,
         source: txSource,
-        transacted_at: txDate.trim() || todayISODate(),
+        transacted_at: validTxDate,
         note: txNote.trim() ? txNote.trim() : null,
       });
 
@@ -365,7 +362,9 @@ export function SinkingFundsScreen() {
           {renderProgress(item.current_amount, item.target_amount)}
 
           {item.target_date ? (
-            <Text style={styles.targetDateText}>Target: {item.target_date}</Text>
+            <Text style={styles.targetDateText}>
+              Target: {formatDisplayDate(item.target_date)}
+            </Text>
           ) : null}
         </Pressable>
 
@@ -441,10 +440,24 @@ export function SinkingFundsScreen() {
           loading ? undefined : (
             <EmptyState
               icon="trending-up-outline"
-              title="Belum ada target tabungan"
-              description="Buat sinking fund untuk dana darurat, servis motor, atau barang dari Wishlist."
-              actionLabel="Tambah Target"
-              onAction={openCreateModal}
+              title={
+                funds.length === 0
+                  ? 'Belum ada target tabungan'
+                  : filter === 'completed'
+                    ? 'Belum ada target tercapai'
+                    : 'Tidak ada tabungan berjalan'
+              }
+              description={
+                funds.length === 0
+                  ? 'Buat sinking fund untuk dana darurat, servis motor, atau barang dari Wishlist.'
+                  : 'Coba ubah filter status untuk melihat seluruh target tabunganmu.'
+              }
+              actionLabel={
+                funds.length === 0 ? 'Tambah Target' : 'Tampilkan Semua'
+              }
+              onAction={
+                funds.length === 0 ? openCreateModal : () => setFilter('all')
+              }
             />
           )
         }
@@ -461,6 +474,7 @@ export function SinkingFundsScreen() {
         onClose={() => setFundModalVisible(false)}
         onSubmit={handleSaveFund}
         submitLabel={savingFund ? 'Menyimpan...' : 'Simpan'}
+        submitDisabled={savingFund}
       >
         <Text style={styles.fieldLabel}>Nama Target</Text>
         <TextInput
@@ -478,7 +492,8 @@ export function SinkingFundsScreen() {
         <DatePickerInput
           value={targetDate}
           onChange={setTargetDate}
-          placeholder="YYYY-MM-DD"
+          placeholder="Pilih tanggal target"
+          optional
         />
 
         <Text style={styles.fieldLabel}>Tautkan ke Wishlist (Opsional)</Text>
@@ -518,6 +533,7 @@ export function SinkingFundsScreen() {
         onClose={() => setDetailFund(null)}
         onSubmit={handleAddTransaction}
         submitLabel={savingTx ? 'Menyimpan...' : 'Catat Transaksi'}
+        submitDisabled={savingTx}
       >
         {detailFund ? (
           <View>
@@ -612,7 +628,7 @@ export function SinkingFundsScreen() {
                         {isDeposit ? '+' : '-'} {formatRupiah(tx.amount)}
                       </Text>
                       <Text style={styles.txMeta}>
-                        {tx.transacted_at}
+                        {formatDisplayDate(tx.transacted_at)}
                         {tx.source ? ` · ${tx.source}` : ''}
                         {tx.note ? ` · ${tx.note}` : ''}
                       </Text>

@@ -26,28 +26,20 @@ import {
 } from '@/db/repositories/note-repository';
 import { colors, radius, spacing, typography } from '@/theme';
 import type { Note } from '@/types/note';
+import { formatDisplayDateTime } from '@/utils/date';
 
 type SaveStatus = 'idle' | 'saving' | 'saved';
 
 const AUTOSAVE_DELAY_MS = 600;
 
 function formatNoteTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return date.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDisplayDateTime(iso);
 }
 
 export function NotesScreen() {
   const db = useSQLiteContext();
   const [notes, setNotes] = useState<Note[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
   // Editor modal state
@@ -67,8 +59,12 @@ export function NotesScreen() {
   const isDirtyRef = useRef(false);
 
   const loadNotes = useCallback(async () => {
-    const data = await listNotes(db, search);
-    setNotes(data);
+    try {
+      const data = await listNotes(db, search);
+      setNotes(data);
+    } finally {
+      setLoading(false);
+    }
   }, [db, search]);
 
   useFocusEffect(
@@ -359,15 +355,17 @@ export function NotesScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {notes.length === 0 ? (
+        {loading ? null : notes.length === 0 ? (
           <EmptyState
             icon="document-text-outline"
             title={search.trim() ? 'Catatan tidak ditemukan' : 'Belum ada catatan'}
             description={
               search.trim()
                 ? 'Coba kata kunci lain untuk mencari catatanmu.'
-                : 'Tap tombol + untuk membuat catatan cepat dengan autosave.'
+                : 'Tap tombol + atau tombol di bawah untuk membuat catatan cepat dengan autosave.'
             }
+            actionLabel={search.trim() ? 'Hapus Pencarian' : 'Buat Catatan'}
+            onAction={search.trim() ? () => setSearch('') : openNewNote}
           />
         ) : (
           <>

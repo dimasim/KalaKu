@@ -16,6 +16,7 @@ import type {
   DebtStatus,
   DebtWithSummary,
 } from '../types/debt';
+import { formatRupiah } from '../utils/currency';
 import { toISODate } from '../utils/date';
 
 export function computeDebtStatus(
@@ -165,6 +166,20 @@ export async function recordDebtPayment(
   debt: DebtWithSummary | null;
   advancedDueDate: string | null;
 }> {
+  if (input.amount <= 0) {
+    throw new Error('Nominal pembayaran harus lebih dari Rp 0.');
+  }
+
+  const current = await getDebtWithSummary(db, input.debt_id);
+  if (!current) {
+    throw new Error('Catatan utang/piutang tidak ditemukan.');
+  }
+  if (input.amount > current.remaining_amount) {
+    throw new Error(
+      `Nominal pembayaran melebihi sisa tagihan (${formatRupiah(current.remaining_amount)}).`
+    );
+  }
+
   const payment = await createDebtPayment(db, input);
   let debt = await syncDebtStatus(db, input.debt_id);
   let advancedDueDate: string | null = null;

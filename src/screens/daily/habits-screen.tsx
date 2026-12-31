@@ -40,6 +40,8 @@ const FREQUENCY_OPTIONS: { value: HabitFrequency; label: string }[] = [
 export function HabitsScreen() {
   const db = useSQLiteContext();
   const [habits, setHabits] = useState<HabitWithStatus[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [filter, setFilter] = useState<ViewFilter>('active');
   const [modalVisible, setModalVisible] = useState(false);
   const [editingHabit, setEditingHabit] = useState<HabitWithStatus | null>(null);
@@ -47,8 +49,12 @@ export function HabitsScreen() {
   const [frequency, setFrequency] = useState<HabitFrequency>('daily');
 
   const loadHabits = useCallback(async () => {
-    const data = await listHabitsWithStatus(db, { includeArchived: true });
-    setHabits(data);
+    try {
+      const data = await listHabitsWithStatus(db, { includeArchived: true });
+      setHabits(data);
+    } finally {
+      setLoading(false);
+    }
   }, [db]);
 
   useFocusEffect(
@@ -91,13 +97,18 @@ export function HabitsScreen() {
       return;
     }
 
-    if (editingHabit) {
-      await updateHabit(db, editingHabit.id, { name: trimmed, frequency });
-    } else {
-      await createHabit(db, { name: trimmed, frequency });
+    setSubmitting(true);
+    try {
+      if (editingHabit) {
+        await updateHabit(db, editingHabit.id, { name: trimmed, frequency });
+      } else {
+        await createHabit(db, { name: trimmed, frequency });
+      }
+      setModalVisible(false);
+      await loadHabits();
+    } finally {
+      setSubmitting(false);
     }
-    setModalVisible(false);
-    await loadHabits();
   };
 
   const handleToggleToday = async (habit: HabitWithStatus) => {
@@ -182,7 +193,7 @@ export function HabitsScreen() {
         </View>
 
         {/* Daftar Habit */}
-        {displayedHabits.length === 0 ? (
+        {loading ? null : displayedHabits.length === 0 ? (
           <EmptyState
             icon={
               filter === 'active'
@@ -314,7 +325,10 @@ export function HabitsScreen() {
         title={editingHabit ? 'Edit Kebiasaan' : 'Tambah Kebiasaan'}
         onClose={() => setModalVisible(false)}
         onSubmit={() => void handleSave()}
-        submitLabel={editingHabit ? 'Simpan' : 'Tambah'}
+        submitLabel={
+          submitting ? 'Menyimpan...' : editingHabit ? 'Simpan' : 'Tambah'
+        }
+        submitDisabled={submitting}
       >
         <View style={styles.field}>
           <Text style={styles.fieldLabel}>Nama Kebiasaan</Text>
