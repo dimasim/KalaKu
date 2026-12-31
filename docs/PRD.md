@@ -135,4 +135,4 @@ Semua fitur finansial pribadi dikelompokkan dalam satu modul agar rapi dan mudah
 
 ### Fase 5 — Rilis
 - [x] **Step 26 — QA & polish:** cek empty state, validasi form, konsistensi format Rupiah/tanggal, uji backup→restore dengan data semua modul.
-- [ ] **Step 27 — Build APK:** setup `eas.json` profil `preview` (APK), konfigurasi `app.json` (nama, ikon, package), jalankan **EAS Build**.
+- [x] **Step 27 — Build APK:** setup `eas.json` profil `preview` (APK), konfigurasi `app.json` (nama, ikon, package), jalankan **EAS Build**.

@@ -4,15 +4,20 @@
     "slug": "kalaku",
     "scheme": "kalaku",
     "version": "1.0.0",
+    "description": "Aplikasi utilitas produktivitas harian, keuangan pribadi, dan manajemen lamaran kerja 100% offline.",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "primaryColor": "#2563EB",
+    "backgroundColor": "#F8FAFC",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dimasim.kalaku"
     },
     "android": {
+      "package": "com.dimasim.kalaku",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#2563EB",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -26,10 +31,30 @@
       "expo-sqlite",
       "expo-router",
       "@react-native-community/datetimepicker",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#2563EB",
+          "defaultChannel": "subscriptions",
+          "enableRemoteNotifications": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "bc4b6d75-6a6d-44a3-a19d-c2f252868e72"
+      }
+    },
+    "owner": "imdimasim"
   }
 }
